@@ -50,8 +50,17 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${outfit.variable} ${hankenGrotesk.variable} ${sourceCodePro.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('motion-ready')}}catch(e){}",
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col bg-light-surface text-light-on-surface font-body">
         {children}
       </body>

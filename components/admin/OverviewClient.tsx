@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import {
-  saveMonthlySaleAction,
-  updateUnitsSoldAction,
-} from "@/app/admin/actions";
+import { saveMonthlySaleAction } from "@/app/admin/actions";
 import {
   ArrowRightIcon,
   BarChartIcon,
@@ -67,7 +64,7 @@ const PIE_SWATCHES = [
 
 export function OverviewClient({
   username,
-  unitsSold: initialUnitsSold,
+  unitsSold,
   visits,
   vehicles,
   counts,
@@ -78,30 +75,29 @@ export function OverviewClient({
 }: OverviewClientProps) {
   const router = useRouter();
   const [chartType, setChartType] = useState<"bar" | "line" | "pie">("bar");
-  const [unitsSold, setUnitsSold] = useState(String(initialUnitsSold));
+  const [saleVehicleId, setSaleVehicleId] = useState(vehicles[0]?.id ?? "");
   const [saleMonth, setSaleMonth] = useState(currentMonthKey);
   const [saleUnits, setSaleUnits] = useState("");
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const activeVehicleId =
+    vehicles.find((v) => v.id === saleVehicleId)?.id ?? vehicles[0]?.id ?? "";
 
   function showToast(ok: boolean, text: string) {
     setToast({ ok, text });
     setTimeout(() => setToast(null), 3500);
   }
 
-  function handleSaveUnitsSold(e: React.FormEvent) {
-    e.preventDefault();
-    startTransition(async () => {
-      const res = await updateUnitsSoldAction(unitsSold);
-      showToast(res.ok, res.message);
-      if (res.ok) router.refresh();
-    });
-  }
-
   function handleSaveMonthlySale(e: React.FormEvent) {
     e.preventDefault();
+    if (!activeVehicleId) {
+      showToast(false, "Tambahkan model kendaraan terlebih dahulu di menu Katalog Kendaraan.");
+      return;
+    }
     startTransition(async () => {
       const res = await saveMonthlySaleAction({
+        vehicleId: activeVehicleId,
         month: saleMonth,
         unitsSold: saleUnits || "0",
       });
@@ -177,7 +173,7 @@ export function OverviewClient({
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-[13px] text-light-on-surface-variant">
-              Pengunjung hari ini
+              Tayangan halaman hari ini
             </span>
             <EyeIcon className="w-4 h-4 text-light-primary" />
           </div>
@@ -185,14 +181,14 @@ export function OverviewClient({
             {visits.today.toLocaleString("id-ID")}
           </span>
           <span className="text-[12px] text-light-on-surface-variant">
-            Data kunjungan tercatat di database
+            Data page views tercatat di database
           </span>
         </div>
 
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-[13px] text-light-on-surface-variant">
-              Pengunjung bulan ini
+              Tayangan halaman bulan ini
             </span>
             <UsersIcon className="w-4 h-4 text-light-primary" />
           </div>
@@ -204,38 +200,20 @@ export function OverviewClient({
           </span>
         </div>
 
-        <form
-          onSubmit={handleSaveUnitsSold}
-          className="bg-light-surface-container-lowest border border-light-primary rounded-md p-6 flex flex-col justify-between gap-3"
-        >
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
-            <label
-              htmlFor="input-units-sold"
-              className="text-[12px] font-semibold text-light-primary"
-            >
-              Unit terjual (tampil di publik)
-            </label>
+            <span className="text-[13px] text-light-on-surface-variant">
+              Total unit terjual (tampil di publik)
+            </span>
             <CheckCircleIcon className="w-4 h-4 text-light-primary" />
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              id="input-units-sold"
-              type="number"
-              min={0}
-              max={100000}
-              value={unitsSold}
-              onChange={(e) => setUnitsSold(e.target.value)}
-              className="w-24 px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-display text-[20px] font-semibold text-light-on-surface tabular-nums focus:border-light-primary focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={pending}
-              className="px-4 py-2.5 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold hover:bg-light-primary-container disabled:opacity-60 transition-colors duration-150"
-            >
-              Simpan
-            </button>
-          </div>
-        </form>
+          <span className="font-display text-[36px] leading-[40px] font-bold text-light-on-surface tabular-nums">
+            {unitsSold.toLocaleString("id-ID")}
+          </span>
+          <span className="text-[12px] text-light-on-surface-variant">
+            Dihitung otomatis dari catatan penjualan bulanan per model
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -418,7 +396,7 @@ export function OverviewClient({
         {chartType === "pie" ? (
           totalVehicleSold === 0 ? (
             <p className="py-10 text-center text-[13px] text-light-on-surface-variant border border-dashed border-light-outline-variant rounded">
-              Belum ada angka terjual per model. Isi kolom Unit Terjual di menu Katalog Kendaraan.
+              Belum ada angka terjual per model. Catat penjualan bulanan per model di formulir di bawah.
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
@@ -477,6 +455,29 @@ export function OverviewClient({
           className="pt-4 border-t border-light-outline-variant flex flex-wrap items-end gap-3"
         >
           <div className="flex flex-col gap-1">
+            <label htmlFor="sale-vehicle" className="text-[12px] font-semibold text-light-on-surface">
+              Model kendaraan
+            </label>
+            <select
+              id="sale-vehicle"
+              required
+              disabled={vehicles.length === 0}
+              value={activeVehicleId}
+              onChange={(e) => setSaleVehicleId(e.target.value)}
+              className="min-w-44 max-w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[13px] text-light-on-surface disabled:opacity-60"
+            >
+              {vehicles.length === 0 ? (
+                <option value="">Belum ada kendaraan</option>
+              ) : (
+                vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
             <label htmlFor="sale-month" className="text-[12px] font-semibold text-light-on-surface">
               Catat bulan
             </label>
@@ -507,11 +508,16 @@ export function OverviewClient({
           </div>
           <button
             type="submit"
-            disabled={pending}
+            disabled={pending || vehicles.length === 0}
             className="px-4 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[13px] font-semibold text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
           >
             Simpan bulan
           </button>
+          {vehicles.length === 0 ? (
+            <p className="w-full text-[12px] text-light-on-surface-variant">
+              Tambahkan model kendaraan di menu Katalog Kendaraan sebelum mencatat penjualan bulanan.
+            </p>
+          ) : null}
         </form>
       </div>
 

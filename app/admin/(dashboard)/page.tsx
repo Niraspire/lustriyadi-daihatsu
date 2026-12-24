@@ -3,6 +3,8 @@ import { requireAdminPage } from "@/lib/auth-guard";
 import { getAdminOverviewData } from "@/lib/queries";
 import { getJakartaDateString } from "@/lib/validation";
 
+export const instant = false;
+
 export default async function AdminOverviewPage() {
   const admin = await requireAdminPage();
   const data = await getAdminOverviewData();
@@ -11,7 +13,7 @@ export default async function AdminOverviewPage() {
   return (
     <OverviewClient
       username={admin.username}
-      unitsSold={data.settings.unitsSold}
+      unitsSold={data.unitsSoldTotal}
       visits={data.visits}
       vehicles={data.vehicles}
       counts={data.counts}

@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Admin pages read session and database data on every request.
+export const instant = false;
+
 async function AuthenticatedLayout({ children }: { children: ReactNode }) {
   await connection();
   const admin = await requireAdminPage();

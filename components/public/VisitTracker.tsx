@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export function VisitTracker() {
+  const sent = useRef(false);
+
   useEffect(() => {
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const key = `daihatsu_visit_${today}`;
-      if (window.sessionStorage.getItem(key)) return;
-      window.sessionStorage.setItem(key, "1");
-      void fetch("/api/visit", { method: "POST" });
-    } catch {
-      // Ignore storage/network failures for passive visit tracking.
-    }
+    if (sent.current) return;
+    sent.current = true;
+
+    // One aggregate page view per landing page load. The server debounces
+    // burst requests with a short-lived cookie; no visitor identity is stored.
+    void fetch("/api/visit", {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+    }).catch(() => {
+      // Passive counter failure must never affect the page experience.
+    });
   }, []);
 
   return null;

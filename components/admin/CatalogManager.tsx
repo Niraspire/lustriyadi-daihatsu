@@ -33,7 +33,6 @@ interface VehicleFormState {
   description: string;
   priceLabel: string;
   imageUrl: string | null;
-  soldCount: string;
   sortOrder: string;
   isPublished: boolean;
 }
@@ -46,7 +45,6 @@ const EMPTY_FORM: VehicleFormState = {
   description: "",
   priceLabel: "",
   imageUrl: null,
-  soldCount: "0",
   sortOrder: "0",
   isPublished: false,
 };
@@ -81,7 +79,6 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       description: v.description ?? "",
       priceLabel: v.priceLabel ?? "",
       imageUrl: v.imageUrl,
-      soldCount: String(v.soldCount),
       sortOrder: String(v.sortOrder),
       isPublished: v.isPublished,
     });
@@ -99,7 +96,6 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
         description: form.description,
         priceLabel: form.priceLabel,
         imageUrl: form.imageUrl,
-        soldCount: form.soldCount,
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
       });
@@ -430,7 +426,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1">
                 <label htmlFor="car-sort" className="text-[12px] font-semibold text-light-on-surface">
                   Urutan tampil
@@ -440,19 +436,6 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                   type="number"
                   value={form.sortOrder}
                   onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-[13px] tabular-nums"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="car-sold" className="text-[12px] font-semibold text-light-on-surface">
-                  Unit terjual
-                </label>
-                <input
-                  id="car-sold"
-                  type="number"
-                  min={0}
-                  value={form.soldCount}
-                  onChange={(e) => setForm((f) => ({ ...f, soldCount: e.target.value }))}
                   className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-[13px] tabular-nums"
                 />
               </div>
@@ -473,6 +456,13 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                 </select>
               </div>
             </div>
+
+            <p className="text-[12px] text-light-on-surface-variant">
+              Unit terjual dihitung otomatis dari catatan penjualan bulanan di halaman Ringkasan.
+              {form.id
+                ? ` Saat ini: ${vehicles.find((v) => v.id === form.id)?.soldCount ?? 0} unit.`
+                : ""}
+            </p>
 
             <ImageUploadField
               id="car-photo-upload"

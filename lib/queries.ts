@@ -2,6 +2,7 @@ import "server-only";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
 import {
   EMPTY_SETTINGS,
+  type FaqItem,
   type GalleryItem,
   type HeroSlideItem,
   type MonthlySaleItem,
@@ -22,7 +23,12 @@ type DateValue = string | Date | null;
 
 function toDateString(value: DateValue): string | null {
   if (!value) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
   return String(value).slice(0, 10);
 }
 
@@ -50,7 +56,6 @@ function mapSettings(row: Record<string, unknown> | undefined): SiteSettings {
     facebookUrl: (row.facebook_url as string | null) ?? null,
     youtubeUrl: (row.youtube_url as string | null) ?? null,
     tiktokUrl: (row.tiktok_url as string | null) ?? null,
-    unitsSold: Number(row.units_sold ?? 0),
     updatedAt: row.updated_at ? toIsoString(row.updated_at as DateValue) : null,
   };
 }
@@ -88,6 +93,19 @@ function mapPromotion(row: Record<string, unknown>, today: string): PromotionIte
     sortOrder: Number(row.sort_order ?? 0),
     status: getPromotionStatus({ isPublished, startsAt, endsAt }, today),
     updatedAt: toIsoString(row.updated_at as DateValue),
+    appliesToAllVehicles: row.applies_to_all_vehicles !== false,
+    vehicleNames: Array.isArray(row.vehicle_names)
+      ? row.vehicle_names.map((name) => String(name))
+      : [],
+  };
+}
+
+function mapFaq(row: Record<string, unknown>): FaqItem {
+  return {
+    id: String(row.id),
+    question: String(row.question),
+    answer: String(row.answer),
+    sortOrder: Number(row.sort_order ?? 0),
   };
 }
 
@@ -142,18 +160,23 @@ function mapSuggestion(row: Record<string, unknown>): SuggestionItem {
 }
 
 export async function getPublicSiteData() {
+  const emptyData = {
+    configured: false,
+    error: false,
+    settings: { ...EMPTY_SETTINGS },
+    heroSlides: [] as HeroSlideItem[],
+    vehicles: [] as VehicleItem[],
+    promotions: [] as PromotionItem[],
+    galleryItems: [] as GalleryItem[],
+    testimonials: [] as TestimonialItem[],
+    faqs: [] as FaqItem[],
+    visits: { today: 0, thisMonth: 0 } as VisitStats,
+    unitsSoldTotal: 0,
+    monthlySales: [] as MonthlySaleItem[],
+  };
+
   if (!isDatabaseConfigured()) {
-    return {
-      configured: false,
-      error: false,
-      settings: { ...EMPTY_SETTINGS },
-      heroSlides: [] as HeroSlideItem[],
-      vehicles: [] as VehicleItem[],
-      promotions: [] as PromotionItem[],
-      galleryItems: [] as GalleryItem[],
-      testimonials: [] as TestimonialItem[],
-      visits: { today: 0, thisMonth: 0 } as VisitStats,
-    };
+    return emptyData;
   }
 
   try {
@@ -168,14 +191,17 @@ export async function getPublicSiteData() {
       promoRows,
       galleryRows,
       testimonialRows,
+      faqRows,
       visitRows,
+      salesTotalRows,
+      monthlySalesRows,
     ] = await Promise.all([
       sql`
         SELECT sales_name, sales_bio, sales_email, profile_image_url,
                hero_title, hero_description, hero_image_url, logo_url,
                whatsapp_number, whatsapp_message, service_area,
                instagram_url, facebook_url, youtube_url, tiktok_url,
-               units_sold, updated_at
+               updated_at
         FROM site_settings
         WHERE id = 1
         LIMIT 1
@@ -187,21 +213,31 @@ export async function getPublicSiteData() {
         ORDER BY sort_order ASC, created_at ASC
       `,
       sql`
-        SELECT id, name, category, variant, description, price_label, image_url,
-               sold_count, is_published, sort_order, updated_at
-        FROM vehicles
-        WHERE is_published = TRUE
-        ORDER BY sort_order ASC, created_at ASC
+        SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
+               vs.price_label, vs.image_url, vs.sold_count, vs.is_published,
+               vs.sort_order, v.updated_at
+        FROM vehicle_sales_summary vs
+        JOIN vehicles v ON v.id = vs.id
+        WHERE vs.is_published = TRUE
+        ORDER BY vs.sort_order ASC, v.created_at ASC
         LIMIT 5
       `,
       sql`
-        SELECT id, title, description, poster_url, starts_at, ends_at,
-               service_area, terms, is_published, sort_order, updated_at
-        FROM promotions
-        WHERE is_published = TRUE
-          AND (starts_at IS NULL OR starts_at <= ${today}::date)
-          AND (ends_at IS NULL OR ends_at >= ${today}::date)
-        ORDER BY sort_order ASC, created_at DESC
+        SELECT p.id, p.title, p.description, p.poster_url, p.starts_at, p.ends_at,
+               p.service_area, p.terms, p.is_published, p.sort_order, p.updated_at,
+               p.applies_to_all_vehicles,
+               COALESCE(
+                 ARRAY_AGG(v.name ORDER BY v.name) FILTER (WHERE v.id IS NOT NULL),
+                 ARRAY[]::varchar[]
+               ) AS vehicle_names
+        FROM promotions p
+        LEFT JOIN promotion_vehicles pv ON pv.promotion_id = p.id
+        LEFT JOIN vehicles v ON v.id = pv.vehicle_id AND v.is_published = TRUE
+        WHERE p.is_published = TRUE
+          AND (p.starts_at IS NULL OR p.starts_at <= ${today}::date)
+          AND (p.ends_at IS NULL OR p.ends_at >= ${today}::date)
+        GROUP BY p.id
+        ORDER BY p.sort_order ASC, p.created_at DESC
       `,
       sql`
         SELECT id, title, image_url, alt_text, is_published, sort_order, updated_at
@@ -216,14 +252,49 @@ export async function getPublicSiteData() {
         ORDER BY sort_order ASC, created_at DESC
       `,
       sql`
+        SELECT id, question, answer, sort_order
+        FROM faqs
+        WHERE is_published = TRUE
+        ORDER BY sort_order ASC, created_at ASC
+      `,
+      sql`
         SELECT
-          COALESCE(SUM(CASE WHEN visit_date = ${today}::date THEN visit_count ELSE 0 END), 0) AS today_count,
-          COALESCE(SUM(CASE WHEN visit_date >= ${monthStart}::date AND visit_date <= ${today}::date THEN visit_count ELSE 0 END), 0) AS month_count
-        FROM daily_visits
+          COALESCE(
+            (SELECT page_views FROM daily_page_views_summary WHERE visit_date = ${today}::date),
+            0
+          )::bigint AS today_views,
+          COALESCE(
+            (SELECT page_views FROM monthly_page_views_summary WHERE visit_month = ${monthStart}::date),
+            0
+          )::bigint AS month_views
+      `,
+      sql`
+        SELECT COALESCE(SUM(sold_count), 0)::bigint AS total_sold
+        FROM vehicle_sales_summary
+      `,
+      sql`
+        SELECT sales_month, units_sold
+        FROM monthly_sales_summary
+        ORDER BY sales_month DESC
+        LIMIT 6
       `,
     ]);
 
-    const visitRow = visitRows[0] as { today_count: string | number; month_count: string | number } | undefined;
+    const visitRow = visitRows[0] as
+      | { today_views: string | number; month_views: string | number }
+      | undefined;
+    const salesTotalRow = salesTotalRows[0] as
+      | { total_sold: string | number }
+      | undefined;
+
+    const monthlySales: MonthlySaleItem[] = monthlySalesRows
+      .map((row) => ({
+        saleMonth:
+          toDateString((row as Record<string, unknown>).sales_month as DateValue) ?? "",
+        unitsSold: Number((row as Record<string, unknown>).units_sold ?? 0),
+      }))
+      .filter((item) => item.saleMonth.length > 0)
+      .reverse();
 
     return {
       configured: true,
@@ -234,22 +305,19 @@ export async function getPublicSiteData() {
       promotions: promoRows.map((r) => mapPromotion(r as Record<string, unknown>, today)),
       galleryItems: galleryRows.map((r) => mapGallery(r as Record<string, unknown>)),
       testimonials: testimonialRows.map((r) => mapTestimonial(r as Record<string, unknown>)),
+      faqs: faqRows.map((r) => mapFaq(r as Record<string, unknown>)),
       visits: {
-        today: Number(visitRow?.today_count ?? 0),
-        thisMonth: Number(visitRow?.month_count ?? 0),
+        today: Number(visitRow?.today_views ?? 0),
+        thisMonth: Number(visitRow?.month_views ?? 0),
       },
+      unitsSoldTotal: Number(salesTotalRow?.total_sold ?? 0),
+      monthlySales,
     };
   } catch {
     return {
+      ...emptyData,
       configured: true,
       error: true,
-      settings: { ...EMPTY_SETTINGS },
-      heroSlides: [] as HeroSlideItem[],
-      vehicles: [] as VehicleItem[],
-      promotions: [] as PromotionItem[],
-      galleryItems: [] as GalleryItem[],
-      testimonials: [] as TestimonialItem[],
-      visits: { today: 0, thisMonth: 0 } as VisitStats,
     };
   }
 }
@@ -261,7 +329,7 @@ export async function getAdminSettings(): Promise<SiteSettings> {
            hero_title, hero_description, hero_image_url, logo_url,
            whatsapp_number, whatsapp_message, service_area,
            instagram_url, facebook_url, youtube_url, tiktok_url,
-           units_sold, updated_at
+           updated_at
     FROM site_settings
     WHERE id = 1
     LIMIT 1
@@ -272,10 +340,12 @@ export async function getAdminSettings(): Promise<SiteSettings> {
 export async function getAdminVehicles(): Promise<VehicleItem[]> {
   const sql = getSql();
   const rows = await sql`
-    SELECT id, name, category, variant, description, price_label, image_url,
-           sold_count, is_published, sort_order, updated_at
-    FROM vehicles
-    ORDER BY sort_order ASC, created_at ASC
+    SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
+           v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
+           v.is_published, v.sort_order, v.updated_at
+    FROM vehicles v
+    LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
+    ORDER BY v.sort_order ASC, v.created_at ASC
   `;
   return rows.map((r) => mapVehicle(r as Record<string, unknown>));
 }
@@ -361,6 +431,7 @@ export async function getAdminOverviewData() {
     suggestionRows,
     visitRows,
     monthlyRows,
+    salesTotalRows,
   ] = await Promise.all([
     getAdminSettings(),
     getAdminVehicles(),
@@ -376,15 +447,24 @@ export async function getAdminOverviewData() {
     `,
     sql`
       SELECT
-        COALESCE(SUM(CASE WHEN visit_date = ${today}::date THEN visit_count ELSE 0 END), 0) AS today_count,
-        COALESCE(SUM(CASE WHEN visit_date >= ${monthStart}::date AND visit_date <= ${today}::date THEN visit_count ELSE 0 END), 0) AS month_count
-      FROM daily_visits
+        COALESCE(
+          (SELECT page_views FROM daily_page_views_summary WHERE visit_date = ${today}::date),
+          0
+        )::bigint AS today_count,
+        COALESCE(
+          (SELECT page_views FROM monthly_page_views_summary WHERE visit_month = ${monthStart}::date),
+          0
+        )::bigint AS month_count
     `,
     sql`
-      SELECT sale_month, units_sold
-      FROM monthly_sales
-      ORDER BY sale_month DESC
+      SELECT sales_month, units_sold
+      FROM monthly_sales_summary
+      ORDER BY sales_month DESC
       LIMIT 12
+    `,
+    sql`
+      SELECT COALESCE(SUM(sold_count), 0)::bigint AS total_sold
+      FROM vehicle_sales_summary
     `,
   ]);
 
@@ -392,6 +472,7 @@ export async function getAdminOverviewData() {
   const testimonialCount = testimonialRows[0] as { total: number; published: number } | undefined;
   const slideCount = slideRows[0] as { total: number; published: number } | undefined;
   const visitRow = visitRows[0] as { today_count: string | number; month_count: string | number } | undefined;
+  const salesTotalRow = salesTotalRows[0] as { total_sold: string | number } | undefined;
 
   const unreadRows = await sql`
     SELECT COUNT(*)::int AS cnt FROM suggestions WHERE status = 'new'
@@ -407,13 +488,21 @@ export async function getAdminOverviewData() {
     return diffDays >= 0 && diffDays <= 7;
   });
 
-  const monthlySales: MonthlySaleItem[] = monthlyRows
-    .map((r) => ({
-      saleMonth: toDateString((r as Record<string, unknown>).sale_month as DateValue) ?? "",
+  console.log("[dbg monthlyRows]", monthlyRows.length, JSON.stringify(monthlyRows));
+  const mapped = monthlyRows.map((r) => {
+    const raw = (r as Record<string, unknown>).sales_month;
+    const ds = toDateString(raw as DateValue);
+    console.log("[dbg map]", typeof raw, raw instanceof Date, JSON.stringify(raw), "=>", JSON.stringify(ds));
+    return {
+      saleMonth: ds ?? "",
       unitsSold: Number((r as Record<string, unknown>).units_sold ?? 0),
-    }))
+    };
+  });
+  console.log("[dbg mapped]", JSON.stringify(mapped));
+  const monthlySales: MonthlySaleItem[] = mapped
     .filter((item) => item.saleMonth.length > 0)
     .reverse();
+  console.log("[dbg monthlySales]", JSON.stringify(monthlySales));
 
   return {
     settings,
@@ -437,6 +526,7 @@ export async function getAdminOverviewData() {
       today: Number(visitRow?.today_count ?? 0),
       thisMonth: Number(visitRow?.month_count ?? 0),
     },
+    unitsSoldTotal: Number(salesTotalRow?.total_sold ?? 0),
     monthlySales,
   };
 }

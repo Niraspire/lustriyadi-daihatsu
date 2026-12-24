@@ -75,38 +75,18 @@ export async function logoutAction() {
   await signOut({ redirectTo: "/admin/login" });
 }
 
-export async function updateUnitsSoldAction(
-  unitsSoldRaw: number | string
-): Promise<ActionResult> {
-  const admin = await getAuthenticatedAdmin();
-  if (!admin) return UNAUTHORIZED;
-
-  const unitsSold = parseNonNegativeInt(unitsSoldRaw, -1, 100_000);
-  if (unitsSold < 0) {
-    return { ok: false, message: "Jumlah unit terjual harus berupa angka 0 atau lebih." };
-  }
-
-  try {
-    const sql = getSql();
-    await sql`
-      INSERT INTO site_settings (id, units_sold, updated_at)
-      VALUES (1, ${unitsSold}, NOW())
-      ON CONFLICT (id)
-      DO UPDATE SET units_sold = ${unitsSold}, updated_at = NOW()
-    `;
-    revalidatePublicAndAdmin();
-    return { ok: true, message: "Jumlah unit terjual tersimpan." };
-  } catch {
-    return { ok: false, message: "Gagal menyimpan jumlah unit terjual." };
-  }
-}
-
 export async function saveMonthlySaleAction(payload: {
+  vehicleId: string;
   month: string;
   unitsSold: number | string;
 }): Promise<ActionResult> {
   const admin = await getAuthenticatedAdmin();
   if (!admin) return UNAUTHORIZED;
+
+  const vehicleId = cleanText(payload.vehicleId, 64);
+  if (!isValidUuid(vehicleId)) {
+    return { ok: false, message: "Pilih model kendaraan terlebih dahulu." };
+  }
 
   const saleMonth = parseMonthKey(payload.month);
   if (!saleMonth) {
@@ -119,10 +99,17 @@ export async function saveMonthlySaleAction(payload: {
 
   try {
     const sql = getSql();
+    const vehicleRows = await sql`
+      SELECT id FROM vehicles WHERE id = ${vehicleId} LIMIT 1
+    `;
+    if (vehicleRows.length === 0) {
+      return { ok: false, message: "Model kendaraan tidak ditemukan." };
+    }
+
     await sql`
-      INSERT INTO monthly_sales (sale_month, units_sold, updated_at)
-      VALUES (${saleMonth}::date, ${unitsSold}, NOW())
-      ON CONFLICT (sale_month)
+      INSERT INTO monthly_sales (vehicle_id, sales_month, units_sold, updated_at)
+      VALUES (${vehicleId}, ${saleMonth}::date, ${unitsSold}, NOW())
+      ON CONFLICT (vehicle_id, sales_month)
       DO UPDATE SET units_sold = ${unitsSold}, updated_at = NOW()
     `;
     revalidatePublicAndAdmin();
@@ -140,7 +127,6 @@ export async function saveVehicleAction(payload: {
   description?: string;
   priceLabel?: string;
   imageUrl?: string | null;
-  soldCount?: number | string;
   isPublished: boolean;
   sortOrder?: number | string;
 }): Promise<ActionResult> {
@@ -165,7 +151,6 @@ export async function saveVehicleAction(payload: {
   const variant = optionalText(payload.variant, 150);
   const description = optionalText(payload.description, 1500);
   const priceLabel = optionalText(payload.priceLabel, 120);
-  const soldCount = parseNonNegativeInt(payload.soldCount, 0, 100_000);
   const sortOrder = parseSortOrder(payload.sortOrder);
   const isPublished = Boolean(payload.isPublished);
 
@@ -193,7 +178,6 @@ export async function saveVehicleAction(payload: {
             description = ${description},
             price_label = ${priceLabel},
             image_url = ${imageCheck.value},
-            sold_count = ${soldCount},
             is_published = ${isPublished},
             sort_order = ${sortOrder},
             updated_at = NOW()
@@ -219,11 +203,11 @@ export async function saveVehicleAction(payload: {
     await sql`
       INSERT INTO vehicles (
         name, category, variant, description, price_label, image_url,
-        sold_count, is_published, sort_order
+        is_published, sort_order
       )
       VALUES (
         ${name}, ${category}, ${variant}, ${description}, ${priceLabel}, ${imageCheck.value},
-        ${soldCount}, ${isPublished}, ${sortOrder}
+        ${isPublished}, ${sortOrder}
       )
     `;
 
@@ -249,7 +233,15 @@ export async function deleteVehicleAction(id: string): Promise<ActionResult> {
     await deleteBlobIfManaged(deleted.image_url);
     revalidatePublicAndAdmin("/admin/catalog");
     return { ok: true, message: "Kendaraan berhasil dihapus." };
-  } catch {
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === "23503" || code === "23001") {
+      return {
+        ok: false,
+        message:
+          "Kendaraan tidak dapat dihapus karena masih memiliki catatan penjualan bulanan.",
+      };
+    }
     return { ok: false, message: "Gagal menghapus kendaraan." };
   }
 }

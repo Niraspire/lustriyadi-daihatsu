@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { auth } from "@/auth";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
 
@@ -40,6 +41,9 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdmin | null
 }
 
 export async function requireAdminPage(): Promise<AuthenticatedAdmin> {
+  // Admin pages read the session and database per request; wait for the
+  // incoming request before auth() so no random values are prerendered.
+  await connection();
   const admin = await getAuthenticatedAdmin();
   if (!admin) {
     redirect("/admin/login");

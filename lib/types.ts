@@ -16,7 +16,6 @@ export interface SiteSettings {
   facebookUrl: string | null;
   youtubeUrl: string | null;
   tiktokUrl: string | null;
-  unitsSold: number;
   updatedAt: string | null;
 }
 
@@ -47,6 +46,15 @@ export interface PromotionItem {
   sortOrder: number;
   status: PromotionStatus;
   updatedAt: string;
+  appliesToAllVehicles?: boolean;
+  vehicleNames?: string[];
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  sortOrder: number;
 }
 
 export interface GalleryItem {
@@ -93,6 +101,7 @@ export interface MonthlySaleItem {
   unitsSold: number;
 }
 
+/** Aggregate page views (not unique visitors), keyed to Jakarta calendar days. */
 export interface VisitStats {
   today: number;
   thisMonth: number;
@@ -120,7 +129,6 @@ export const EMPTY_SETTINGS: SiteSettings = {
   facebookUrl: null,
   youtubeUrl: null,
   tiktokUrl: null,
-  unitsSold: 0,
   updatedAt: null,
 };
 

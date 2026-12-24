@@ -12,13 +12,17 @@ async function HomeContent() {
 
 function HomeSkeleton() {
   return (
-    <div className="min-h-screen bg-light-surface">
+    <div className="flex min-h-screen flex-col bg-light-surface" aria-busy="true">
       <div className="h-16 border-b border-light-outline-variant bg-light-surface-container-lowest" />
-      <div className="min-h-[500px] bg-dark-surface" />
-      <div className="max-w-7xl mx-auto px-4 md:px-6 py-12 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="h-24 rounded-md bg-light-surface-container-lowest border border-light-outline-variant" />
-        <div className="h-24 rounded-md bg-light-surface-container-lowest border border-light-outline-variant" />
-        <div className="h-24 rounded-md bg-light-surface-container-lowest border border-light-outline-variant" />
+      <div className="min-h-[min(760px,calc(100svh-4rem))] bg-dark-surface" />
+      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-4 px-5 py-12 md:grid-cols-3 md:px-8">
+        <div className="h-28 rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest" />
+        <div className="h-28 rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest" />
+        <div className="h-28 rounded-2xl bg-light-surface-container-high" />
+      </div>
+      <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-5 pb-16 md:grid-cols-2 md:px-8">
+        <div className="h-80 rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest" />
+        <div className="h-80 rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest" />
       </div>
     </div>
   );
