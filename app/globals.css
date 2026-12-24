@@ -1,26 +1,84 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-accent: #111111;
+  --color-chart-blue: #38bdf8;
+  --color-chart-blue-deep: #0ea5e9;
+  --color-chart-blue-mid: #7dd3fc;
+  --color-chart-blue-pale: #bae6fd;
+  --color-chart-blue-tint: #e0f2fe;
+
+  --color-light-primary: #111111;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #27272a;
+  --color-light-on-primary-container: #f4f4f5;
+  --color-light-secondary: #18181b;
+  --color-light-on-secondary: #ffffff;
+  --color-light-secondary-container: #e4e4e7;
+  --color-light-on-secondary-container: #18181b;
+  --color-light-tertiary: #3f3f46;
+  --color-light-on-tertiary: #ffffff;
+  --color-light-error: #b91c1c;
+  --color-light-on-error: #ffffff;
+  --color-light-background: #fafafa;
+  --color-light-on-background: #09090b;
+  --color-light-surface: #fafafa;
+  --color-light-surface-container-lowest: #ffffff;
+  --color-light-surface-container-low: #f4f4f5;
+  --color-light-surface-container: #e4e4e7;
+  --color-light-surface-container-high: #d4d4d8;
+  --color-light-on-surface: #09090b;
+  --color-light-on-surface-variant: #52525b;
+  --color-light-outline: #71717a;
+  --color-light-outline-variant: #e4e4e7;
+  --color-light-inverse-surface: #18181b;
+  --color-light-inverse-on-surface: #fafafa;
+
+  --color-dark-primary: #f4f4f5;
+  --color-dark-on-primary: #09090b;
+  --color-dark-primary-container: #27272a;
+  --color-dark-on-primary-container: #fafafa;
+  --color-dark-surface: #09090b;
+  --color-dark-on-surface: #fafafa;
+  --color-dark-on-surface-variant: #a1a1aa;
+  --color-dark-outline-variant: #27272a;
+
+  --font-display: var(--font-outfit), "Outfit", sans-serif;
+  --font-headline: var(--font-outfit), "Outfit", sans-serif;
+  --font-title: var(--font-hanken-grotesk), "Hanken Grotesk", sans-serif;
+  --font-body: var(--font-hanken-grotesk), "Hanken Grotesk", sans-serif;
+  --font-label: var(--font-hanken-grotesk), "Hanken Grotesk", sans-serif;
+  --font-mono: var(--font-source-code-pro), "Source Code Pro", monospace;
+
+  --radius-sm: 4px;
+  --radius-DEFAULT: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-light-surface);
+  color: var(--color-light-on-surface);
+  font-family: var(--font-hanken-grotesk), "Hanken Grotesk", sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-light-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

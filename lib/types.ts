@@ -1,0 +1,128 @@
+import type { PromotionStatus, SuggestionStatus } from "@/lib/validation";
+
+export interface SiteSettings {
+  salesName: string | null;
+  salesBio: string | null;
+  salesEmail: string | null;
+  profileImageUrl: string | null;
+  heroTitle: string | null;
+  heroDescription: string | null;
+  heroImageUrl: string | null;
+  logoUrl: string | null;
+  whatsappNumber: string | null;
+  whatsappMessage: string | null;
+  serviceArea: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  youtubeUrl: string | null;
+  tiktokUrl: string | null;
+  unitsSold: number;
+  updatedAt: string | null;
+}
+
+export interface VehicleItem {
+  id: string;
+  name: string;
+  category: string | null;
+  variant: string | null;
+  description: string | null;
+  priceLabel: string | null;
+  imageUrl: string | null;
+  soldCount: number;
+  isPublished: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface PromotionItem {
+  id: string;
+  title: string;
+  description: string | null;
+  posterUrl: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  serviceArea: string | null;
+  terms: string | null;
+  isPublished: boolean;
+  sortOrder: number;
+  status: PromotionStatus;
+  updatedAt: string;
+}
+
+export interface GalleryItem {
+  id: string;
+  title: string | null;
+  imageUrl: string;
+  altText: string | null;
+  isPublished: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface TestimonialItem {
+  id: string;
+  customerName: string;
+  content: string;
+  isPublished: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface HeroSlideItem {
+  id: string;
+  mediaType: "image" | "video";
+  mediaUrl: string;
+  caption: string | null;
+  altText: string | null;
+  isPublished: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface SuggestionItem {
+  id: string;
+  senderName: string;
+  message: string;
+  status: SuggestionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MonthlySaleItem {
+  saleMonth: string; // YYYY-MM-01
+  unitsSold: number;
+}
+
+export interface VisitStats {
+  today: number;
+  thisMonth: number;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+  fieldErrors?: Record<string, string>;
+}
+
+export const EMPTY_SETTINGS: SiteSettings = {
+  salesName: null,
+  salesBio: null,
+  salesEmail: null,
+  profileImageUrl: null,
+  heroTitle: null,
+  heroDescription: null,
+  heroImageUrl: null,
+  logoUrl: null,
+  whatsappNumber: null,
+  whatsappMessage: null,
+  serviceArea: null,
+  instagramUrl: null,
+  facebookUrl: null,
+  youtubeUrl: null,
+  tiktokUrl: null,
+  unitsSold: 0,
+  updatedAt: null,
+};
+
+export const MAX_VEHICLES = 5;
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
