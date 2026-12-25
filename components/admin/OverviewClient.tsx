@@ -74,7 +74,7 @@ export function OverviewClient({
   currentMonthKey,
 }: OverviewClientProps) {
   const router = useRouter();
-  const [chartType, setChartType] = useState<"bar" | "line" | "pie">("bar");
+  const [chartType, setChartType] = useState<"bar" | "line" | "pie" | "table">("bar");
   const [saleVehicleId, setSaleVehicleId] = useState(vehicles[0]?.id ?? "");
   const [saleMonth, setSaleMonth] = useState(currentMonthKey);
   const [saleUnits, setSaleUnits] = useState("");
@@ -169,49 +169,49 @@ export function OverviewClient({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-light-on-surface-variant">
-              Tayangan halaman hari ini
+            <span className="text-[12px] font-semibold text-light-on-surface-variant">
+              Page views hari ini
             </span>
             <EyeIcon className="w-4 h-4 text-light-primary" />
           </div>
-          <span className="font-display text-[36px] leading-[40px] font-bold text-light-on-surface tabular-nums">
+          <span className="font-display text-[28px] leading-[32px] font-bold text-light-on-surface tabular-nums">
             {visits.today.toLocaleString("id-ID")}
           </span>
-          <span className="text-[12px] text-light-on-surface-variant">
-            Data page views tercatat di database
+          <span className="text-[11px] text-light-on-surface-variant">
+            Tayangan halaman (bukan unique visitors)
           </span>
         </div>
 
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-light-on-surface-variant">
-              Tayangan halaman bulan ini
+            <span className="text-[12px] font-semibold text-light-on-surface-variant">
+              Page views bulan ini
             </span>
             <UsersIcon className="w-4 h-4 text-light-primary" />
           </div>
-          <span className="font-display text-[36px] leading-[40px] font-bold text-light-on-surface tabular-nums">
+          <span className="font-display text-[28px] leading-[32px] font-bold text-light-on-surface tabular-nums">
             {visits.thisMonth.toLocaleString("id-ID")}
           </span>
-          <span className="text-[12px] text-light-on-surface-variant">
-            Akumulasi bulan berjalan
+          <span className="text-[11px] text-light-on-surface-variant">
+            Akumulasi tayangan bulan berjalan
           </span>
         </div>
 
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-2">
+        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-light-on-surface-variant">
-              Total unit terjual (tampil di publik)
+            <span className="text-[12px] font-semibold text-light-on-surface-variant">
+              Total unit terjual
             </span>
             <CheckCircleIcon className="w-4 h-4 text-light-primary" />
           </div>
-          <span className="font-display text-[36px] leading-[40px] font-bold text-light-on-surface tabular-nums">
+          <span className="font-display text-[28px] leading-[32px] font-bold text-light-on-surface tabular-nums">
             {unitsSold.toLocaleString("id-ID")}
           </span>
-          <span className="text-[12px] text-light-on-surface-variant">
-            Dihitung otomatis dari catatan penjualan bulanan per model
+          <span className="text-[11px] text-light-on-surface-variant">
+            Dihitung dari catatan penjualan bulanan
           </span>
         </div>
       </div>
@@ -279,6 +279,7 @@ export function OverviewClient({
                 { id: "bar", label: "Batang", Icon: BarChartIcon },
                 { id: "line", label: "Garis", Icon: LineChartIcon },
                 { id: "pie", label: "Lingkaran", Icon: PieChartIcon },
+                { id: "table", label: "Tabel", Icon: BarChartIcon },
               ] as const
             ).map(({ id, label, Icon }) => {
               const active = chartType === id;
@@ -446,6 +447,37 @@ export function OverviewClient({
                   </div>
                 ))}
               </div>
+            </div>
+          )
+        ) : null}
+
+        {chartType === "table" ? (
+          monthlySales.length === 0 ? (
+            <p className="py-10 text-center text-[13px] text-light-on-surface-variant border border-dashed border-light-outline-variant rounded">
+              Belum ada catatan penjualan bulanan.
+            </p>
+          ) : (
+            <div className="overflow-x-auto border border-light-outline-variant rounded-md">
+              <table className="w-full text-left text-[13px]">
+                <thead className="bg-light-surface-container-low border-b border-light-outline-variant text-[12px] text-light-on-surface-variant">
+                  <tr>
+                    <th className="px-4 py-2.5 font-semibold">Bulan</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Unit Terjual</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-light-outline-variant">
+                  {monthlySales.map((m) => (
+                    <tr key={m.saleMonth}>
+                      <td className="px-4 py-2.5 text-light-on-surface">
+                        {formatMonthLabel(m.saleMonth)} {m.saleMonth.slice(0, 4)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-light-on-surface">
+                        {m.unitsSold.toLocaleString("id-ID")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )
         ) : null}

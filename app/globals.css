@@ -143,6 +143,41 @@ footer :focus-visible {
   animation: scrollCue 2.2s var(--ease-surface-enter) infinite;
 }
 
+@keyframes galleryMarqueeLeft {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes galleryMarqueeRight {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.gallery-track-left {
+  animation: galleryMarqueeLeft 42s linear infinite;
+  will-change: transform;
+}
+
+.gallery-track-right {
+  animation: galleryMarqueeRight 46s linear infinite;
+  will-change: transform;
+}
+
+.gallery-marquee-root:hover .gallery-track-left,
+.gallery-marquee-root:hover .gallery-track-right,
+.gallery-marquee-root:focus-within .gallery-track-left,
+.gallery-marquee-root:focus-within .gallery-track-right {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html.motion-ready [data-reveal] {
     opacity: 0;

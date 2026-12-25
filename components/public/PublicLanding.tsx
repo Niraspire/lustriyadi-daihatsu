@@ -1,6 +1,7 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
+import Link from "next/link";
 import type { CSSProperties } from "react";
 import {
   ArrowRightIcon,
@@ -9,9 +10,13 @@ import {
   CheckCircleIcon,
   ExternalIcon,
   EyeIcon,
+  FacebookIcon,
+  InstagramIcon,
   MailIcon,
   MapPinIcon,
   PhoneIcon,
+  TikTokIcon,
+  YoutubeIcon,
 } from "@/components/icons";
 import { CountUp } from "@/components/public/CountUp";
 import { FaqAndSuggestion } from "@/components/public/FaqAndSuggestion";
@@ -24,7 +29,6 @@ import { Testimonials } from "@/components/public/Testimonials";
 import { VisitTracker } from "@/components/public/VisitTracker";
 import { SOCIAL_VIDEOS } from "@/lib/social-videos";
 import type {
-  FaqItem,
   GalleryItem,
   HeroSlideItem,
   MonthlySaleItem,
@@ -44,6 +48,9 @@ import {
   isValidHttpsUrl,
 } from "@/lib/validation";
 
+const googleMapsEmbedUrl =
+  "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3956.2501063723516!2d109.25676592476188!3d-7.437554342573148!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e655dd6c1d79875%3A0x3ae9f13db774ca57!2sArmada%20International%20Motor%20Daihatsu%20Purwokerto!5e0!3m2!1sen!2sid!4v1798159411020!5m2!1sen!2sid";
+
 interface PublicLandingProps {
   configured: boolean;
   error: boolean;
@@ -53,7 +60,6 @@ interface PublicLandingProps {
   promotions: PromotionItem[];
   galleryItems: GalleryItem[];
   testimonials: TestimonialItem[];
-  faqs: FaqItem[];
   visits: VisitStats;
   unitsSoldTotal: number;
   monthlySales: MonthlySaleItem[];
@@ -72,12 +78,11 @@ function PublicLandingInner({
   promotions,
   galleryItems,
   testimonials,
-  faqs,
   visits,
   unitsSoldTotal,
   monthlySales,
 }: PublicLandingProps) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
 
   const brandName = settings.salesName || "Daihatsu Purwokerto";
   const baseWaMessage =
@@ -99,12 +104,22 @@ function PublicLandingInner({
   })).filter((item) => isSafeMediaUrl(item.permalink));
 
   const socialLinks = [
-    { label: "Instagram", href: settings.instagramUrl },
-    { label: "Facebook", href: settings.facebookUrl },
-    { label: "YouTube", href: settings.youtubeUrl },
-    { label: "TikTok", href: settings.tiktokUrl },
+    { label: "Instagram", href: settings.instagramUrl, Icon: InstagramIcon },
+    { label: "Facebook", href: settings.facebookUrl, Icon: FacebookIcon },
+    { label: "YouTube", href: settings.youtubeUrl, Icon: YoutubeIcon },
+    { label: "TikTok", href: settings.tiktokUrl, Icon: TikTokIcon },
   ].filter(
-    (item): item is { label: string; href: string } =>
+    (
+      item,
+    ): item is {
+      label: string;
+      href: string;
+      Icon:
+        | typeof InstagramIcon
+        | typeof FacebookIcon
+        | typeof YoutubeIcon
+        | typeof TikTokIcon;
+    } =>
       Boolean(item.href && isValidHttpsUrl(item.href))
   );
 
@@ -126,10 +141,12 @@ function PublicLandingInner({
   if (settings.serviceArea) {
     footerContact.push({
       label: t.footerAreaLabel,
-      value: settings.serviceArea,
+      value: lang === "en" ? t.serviceAreaText : settings.serviceArea,
     });
   }
 
+  const hasRealStats =
+    visits.today > 0 || visits.thisMonth > 0 || unitsSoldTotal > 0;
   const maxMonthlyUnits = Math.max(1, ...monthlySales.map((m) => m.unitsSold));
 
   const renderVehicleCard = (
@@ -229,7 +246,7 @@ function PublicLandingInner({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-light-surface">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-light-surface">
       <a
         href="#konten"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-light-primary focus:px-5 focus:py-3 focus:text-[14px] focus:font-semibold focus:text-light-on-primary"
@@ -245,6 +262,7 @@ function PublicLandingInner({
         logoUrl={settings.logoUrl}
         serviceArea={settings.serviceArea}
         whatsappUrl={mainWaUrl}
+        transparentOnTop
       />
 
       <main id="konten" className="flex-1">
@@ -259,89 +277,245 @@ function PublicLandingInner({
           </div>
         ) : null}
 
-        <HeroSlideshow
-          slides={heroSlides}
-          heroTitle={settings.heroTitle}
-          heroDescription={settings.heroDescription}
-          heroImageUrl={settings.heroImageUrl}
-          whatsappUrl={mainWaUrl}
-        />
+        {/* 1. Hero banner slideshow (full-screen sticky base for scroll storytelling layering) */}
+        <div className="md:sticky md:top-0 md:z-0">
+          <HeroSlideshow
+            slides={heroSlides}
+            heroTitle={settings.heroTitle}
+            heroDescription={settings.heroDescription}
+            heroImageUrl={settings.heroImageUrl}
+            whatsappUrl={mainWaUrl}
+          />
+        </div>
 
+        {/* 2. Profil sales (rises and stacks over hero on desktop scroll) */}
         <section
-          aria-label={t.statNote}
-          className="border-b border-light-outline-variant bg-light-surface-container-lowest py-10 md:py-14"
+          id="tentang"
+          aria-labelledby="profile-heading"
+          className="relative z-10 scroll-mt-20 rounded-t-3xl border-t border-light-outline-variant bg-light-surface-container-lowest py-16 shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.35)] md:py-24"
         >
-          <div className="mx-auto max-w-7xl px-5 md:px-8">
-            <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 md:px-8">
+            <div
+              data-reveal
+              className="on-dark relative overflow-hidden rounded-2xl bg-dark-surface p-7 text-dark-on-surface md:p-10"
+            >
               <div
-                data-reveal
-                className="rounded-2xl border border-light-outline-variant bg-light-surface p-6 md:p-7"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <dt className="text-[12px] font-semibold text-light-on-surface-variant">
-                      {t.statToday}
-                    </dt>
-                    <dd className="mt-3 font-display text-[38px] font-bold leading-none tracking-[-0.02em] tabular-nums text-light-on-surface md:text-[44px]">
-                      <CountUp value={visits.today} />
-                    </dd>
+                className="hero-grid pointer-events-none absolute inset-0 opacity-60"
+                aria-hidden="true"
+              />
+              <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+                <div className="flex flex-col gap-5 lg:col-span-7">
+                  <div className="flex items-center gap-4">
+                    {settings.profileImageUrl ? (
+                      <img
+                        src={settings.profileImageUrl}
+                        alt={brandName}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-20 w-20 shrink-0 rounded-full border border-white/15 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-white font-headline text-[22px] font-semibold text-zinc-950">
+                        {getInitials(brandName)}
+                      </div>
+                    )}
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">
+                        {t.profileEyebrow}
+                      </span>
+                      <h2
+                        id="profile-heading"
+                        className="break-words font-headline text-[26px] font-semibold leading-tight text-white md:text-[32px]"
+                      >
+                        {brandName}
+                      </h2>
+                      {settings.serviceArea ? (
+                        <span className="text-[13px] text-zinc-300">
+                          {lang === "en" ? t.serviceAreaText : settings.serviceArea}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary">
-                    <EyeIcon />
-                  </span>
-                </div>
-              </div>
 
-              <div
-                data-reveal
-                style={revealStyle(70)}
-                className="rounded-2xl border border-light-outline-variant bg-light-surface p-6 md:p-7"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <dt className="text-[12px] font-semibold text-light-on-surface-variant">
-                      {t.statMonth}
-                    </dt>
-                    <dd className="mt-3 font-display text-[38px] font-bold leading-none tracking-[-0.02em] tabular-nums text-light-on-surface md:text-[44px]">
-                      <CountUp value={visits.thisMonth} />
-                    </dd>
-                  </div>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary">
-                    <EyeIcon />
-                  </span>
-                </div>
-              </div>
+                  <p className="max-w-2xl text-[15px] leading-7 text-zinc-200">
+                    {lang === "en"
+                      ? t.profileBio
+                      : settings.salesBio || t.profileEmptyBio}
+                  </p>
 
-              <div
-                data-reveal
-                style={revealStyle(140)}
-                className="rounded-2xl bg-light-primary p-6 text-light-on-primary md:p-7"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <dt className="text-[12px] font-semibold text-zinc-300">
-                      {t.statSold}
-                    </dt>
-                    <dd className="mt-3 font-display text-[38px] font-bold leading-none tracking-[-0.02em] tabular-nums md:text-[44px]">
-                      <CountUp value={unitsSoldTotal} />
-                    </dd>
-                  </div>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-zinc-950">
-                    <CheckCircleIcon />
+                  {mainWaUrl ? (
+                    <a
+                      href={mainWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-fit items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-[13px] font-semibold text-zinc-950 transition-colors duration-200 hover:bg-zinc-200"
+                    >
+                      <ChatIcon className="h-4 w-4" />
+                      <span>{t.ctaBandBtn}</span>
+                    </a>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-5 text-[14px] lg:col-span-5">
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">
+                    {t.profileContactTitle}
                   </span>
+                  {settings.whatsappNumber ? (
+                    <div className="flex items-center gap-2.5 text-white">
+                      <PhoneIcon className="h-4 w-4 shrink-0 text-zinc-400" />
+                      {mainWaUrl ? (
+                        <a
+                          href={mainWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono tabular-nums hover:underline"
+                        >
+                          {settings.whatsappNumber}
+                        </a>
+                      ) : (
+                        <span className="font-mono tabular-nums">
+                          {settings.whatsappNumber}
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
+                  {settings.salesEmail ? (
+                    <div className="flex items-center gap-2.5 text-white">
+                      <MailIcon className="h-4 w-4 shrink-0 text-zinc-400" />
+                      <a
+                        href={`mailto:${settings.salesEmail}`}
+                        className="break-all hover:underline"
+                      >
+                        {settings.salesEmail}
+                      </a>
+                    </div>
+                  ) : null}
+                  {settings.serviceArea ? (
+                    <div className="flex items-center gap-2.5 text-white">
+                      <MapPinIcon className="h-4 w-4 shrink-0 text-zinc-400" />
+                      <span>
+                        {lang === "en" ? t.serviceAreaText : settings.serviceArea}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
-            </dl>
-            <p className="mt-4 text-center text-[12px] text-light-on-surface-variant">
-              {t.statNote}
-            </p>
+            </div>
+
+            {hasRealStats ? (
+              <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div
+                  data-reveal
+                  className="rounded-2xl border border-light-outline-variant bg-light-surface p-6"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <dt className="text-[12px] font-semibold text-light-on-surface-variant">
+                        {t.statToday}
+                      </dt>
+                      <dd className="mt-3 font-display text-[34px] font-bold leading-none tracking-[-0.02em] tabular-nums text-light-on-surface">
+                        <CountUp value={visits.today} />
+                      </dd>
+                    </div>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary">
+                      <EyeIcon />
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  data-reveal
+                  style={revealStyle(70)}
+                  className="rounded-2xl border border-light-outline-variant bg-light-surface p-6"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <dt className="text-[12px] font-semibold text-light-on-surface-variant">
+                        {t.statMonth}
+                      </dt>
+                      <dd className="mt-3 font-display text-[34px] font-bold leading-none tracking-[-0.02em] tabular-nums text-light-on-surface">
+                        <CountUp value={visits.thisMonth} />
+                      </dd>
+                    </div>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary">
+                      <EyeIcon />
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  data-reveal
+                  style={revealStyle(140)}
+                  className="rounded-2xl bg-light-primary p-6 text-light-on-primary"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <dt className="text-[12px] font-semibold text-zinc-300">
+                        {t.statSold}
+                      </dt>
+                      <dd className="mt-3 font-display text-[34px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                        <CountUp value={unitsSoldTotal} />
+                      </dd>
+                    </div>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-zinc-950">
+                      <CheckCircleIcon />
+                    </span>
+                  </div>
+                </div>
+              </dl>
+            ) : null}
+
+            {monthlySales.length > 0 ? (
+              <div
+                data-reveal
+                className="flex flex-col gap-5 rounded-2xl border border-light-outline-variant bg-light-surface-container-low p-6 md:p-7"
+              >
+                <div className="flex flex-col gap-1">
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-light-on-surface-variant">
+                    {t.monthlySalesEyebrow}
+                  </span>
+                  <h3 className="font-headline text-[20px] font-semibold text-light-on-surface">
+                    {t.monthlySalesTitle}
+                  </h3>
+                </div>
+                <div className="flex items-end gap-3" aria-label={t.monthlySalesTitle}>
+                  {monthlySales.map((item) => {
+                    const heightPct = Math.max(
+                      6,
+                      Math.round((item.unitsSold / maxMonthlyUnits) * 100)
+                    );
+                    return (
+                      <div
+                        key={item.saleMonth}
+                        className="flex min-w-0 flex-1 flex-col items-center gap-2"
+                      >
+                        <span className="font-mono text-[11px] tabular-nums text-light-on-surface">
+                          {item.unitsSold.toLocaleString("id-ID")}
+                        </span>
+                        <div className="flex h-24 w-full items-end">
+                          <div
+                            className="w-full rounded-t-md bg-light-primary"
+                            style={{ height: `${heightPct}%` }}
+                            title={`${formatMonthLabel(item.saleMonth)} ${item.saleMonth.slice(0, 4)}: ${item.unitsSold.toLocaleString("id-ID")} ${t.monthlySalesUnit}`}
+                          />
+                        </div>
+                        <span className="w-full truncate text-center text-[11px] text-light-on-surface-variant">
+                          {formatMonthLabel(item.saleMonth)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
 
+        {/* 3. Mobil unggulan / Top 5 */}
         <section
           id="katalog"
           aria-labelledby="catalog-heading"
-          className="scroll-mt-20 bg-light-surface py-20 md:py-24"
+          className="relative z-10 scroll-mt-20 border-t border-light-outline-variant bg-light-surface py-20 md:py-24"
         >
           <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 md:px-8">
             <div
@@ -362,17 +536,28 @@ function PublicLandingInner({
                   {t.catalogDesc}
                 </p>
               </div>
-              {priceListUrl ? (
-                <a
-                  href={priceListUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 self-start rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-5 py-2.5 text-[13px] font-semibold text-light-primary transition-colors duration-200 hover:bg-light-surface-container-low md:self-auto"
+              <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
+                <Link
+                  href="/katalog"
+                  className="inline-flex items-center gap-2 rounded-full bg-light-primary px-5 py-2.5 text-[13px] font-semibold text-light-on-primary transition-colors duration-200 hover:bg-light-primary-container"
                 >
-                  <span>{t.catalogPriceList}</span>
+                  <span>
+                    {lang === "en" ? "View Full Catalog" : "Lihat Semua Katalog"}
+                  </span>
                   <ArrowRightIcon className="h-4 w-4" />
-                </a>
-              ) : null}
+                </Link>
+                {priceListUrl ? (
+                  <a
+                    href={priceListUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-5 py-2.5 text-[13px] font-semibold text-light-primary transition-colors duration-200 hover:bg-light-surface-container-low"
+                  >
+                    <span>{t.catalogPriceList}</span>
+                    <ArrowRightIcon className="h-4 w-4" />
+                  </a>
+                ) : null}
+              </div>
             </div>
 
             {vehicles.length === 0 ? (
@@ -419,10 +604,11 @@ function PublicLandingInner({
           </div>
         </section>
 
+        {/* 4. Promosi */}
         <section
           id="promo"
           aria-labelledby="promo-heading"
-          className="scroll-mt-20 border-y border-light-outline-variant bg-light-surface-container-low py-20 md:py-24"
+          className="relative z-10 scroll-mt-20 border-y border-light-outline-variant bg-light-surface-container-low py-20 md:py-24"
         >
           <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 md:px-8">
             <div className="flex max-w-2xl flex-col gap-3" data-reveal>
@@ -504,7 +690,9 @@ function PublicLandingInner({
                             </p>
                           ) : null}
 
-                          {promo.vehicleNames && promo.vehicleNames.length > 0 && !promo.appliesToAllVehicles ? (
+                          {promo.vehicleNames &&
+                          promo.vehicleNames.length > 0 &&
+                          !promo.appliesToAllVehicles ? (
                             <p className="text-[12px] text-light-on-surface-variant">
                               <span className="font-semibold text-light-on-surface">
                                 {t.promoForVehicles}:
@@ -558,193 +746,39 @@ function PublicLandingInner({
           </div>
         </section>
 
-        <section
-          id="tentang"
-          aria-labelledby="profile-heading"
-          className="scroll-mt-20 bg-light-surface-container-lowest py-20 md:py-24"
-        >
-          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-5 md:px-8 lg:grid-cols-12 lg:gap-12">
-            <div className="flex flex-col gap-6 lg:col-span-5">
-              <div
-                data-reveal
-                className="on-dark relative flex flex-col gap-6 overflow-hidden rounded-2xl bg-dark-surface p-7 text-dark-on-surface md:p-8"
+        {/* 5. Testimoni (Customer Experience) */}
+        <div className="relative z-10">
+          <Testimonials items={testimonials} />
+        </div>
+
+        {/* 6. Gallery — dark single-row marquee (below Customer Experience) */}
+        {galleryItems.length > 0 ? (
+          <section
+            id="galeri"
+            aria-labelledby="gallery-heading"
+            className="on-dark relative z-10 scroll-mt-16 overflow-hidden border-t border-white/10 bg-dark-surface py-12 text-dark-on-surface md:py-16"
+          >
+            <div className="mx-auto mb-7 flex max-w-2xl flex-col items-center gap-2 px-5 text-center md:px-8" data-reveal>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">
+                {t.galleryEyebrow}
+              </span>
+              <h2
+                id="gallery-heading"
+                className="font-headline text-[clamp(1.65rem,3.4vw,2.35rem)] font-bold leading-tight tracking-[-0.02em] text-white text-balance"
               >
-                <div
-                  className="hero-grid pointer-events-none absolute inset-0 opacity-60"
-                  aria-hidden="true"
-                />
-                <div className="relative flex flex-col gap-6">
-                  <div className="flex items-center gap-4">
-                    {settings.profileImageUrl ? (
-                      <img
-                        src={settings.profileImageUrl}
-                        alt={brandName}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-20 w-20 shrink-0 rounded-full border border-white/15 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-white font-headline text-[22px] font-semibold text-zinc-950">
-                        {getInitials(brandName)}
-                      </div>
-                    )}
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">
-                        {t.profileEyebrow}
-                      </span>
-                      <h2
-                        id="profile-heading"
-                        className="break-words font-headline text-[24px] font-semibold leading-tight text-white"
-                      >
-                        {brandName}
-                      </h2>
-                      {settings.serviceArea ? (
-                        <span className="text-[13px] text-zinc-300">
-                          {settings.serviceArea}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <p className="text-[15px] leading-7 text-zinc-200">
-                    {settings.salesBio || t.profileEmptyBio}
-                  </p>
-
-                  <div className="flex flex-col gap-3 border-t border-white/10 pt-5 text-[14px]">
-                    {settings.whatsappNumber ? (
-                      <div className="flex items-center gap-2.5 text-white">
-                        <PhoneIcon className="h-4 w-4 shrink-0 text-zinc-400" />
-                        {mainWaUrl ? (
-                          <a
-                            href={mainWaUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono tabular-nums hover:underline"
-                          >
-                            {settings.whatsappNumber}
-                          </a>
-                        ) : (
-                          <span className="font-mono tabular-nums">
-                            {settings.whatsappNumber}
-                          </span>
-                        )}
-                      </div>
-                    ) : null}
-                    {settings.salesEmail ? (
-                      <div className="flex items-center gap-2.5 text-white">
-                        <MailIcon className="h-4 w-4 shrink-0 text-zinc-400" />
-                        <a
-                          href={`mailto:${settings.salesEmail}`}
-                          className="break-all hover:underline"
-                        >
-                          {settings.salesEmail}
-                        </a>
-                      </div>
-                    ) : null}
-                    {settings.serviceArea ? (
-                      <div className="flex items-center gap-2.5 text-white">
-                        <MapPinIcon className="h-4 w-4 shrink-0 text-zinc-400" />
-                        <span>{settings.serviceArea}</span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {mainWaUrl ? (
-                    <a
-                      href={mainWaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex w-fit items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13px] font-semibold text-zinc-950 transition-colors duration-200 hover:bg-zinc-200"
-                    >
-                      <ChatIcon className="h-4 w-4" />
-                      <span>{t.ctaBandBtn}</span>
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-
-              <div
-                data-reveal
-                style={revealStyle(80)}
-                className="flex flex-col gap-5 rounded-2xl border border-light-outline-variant bg-light-surface-container-low p-6 md:p-7"
-              >
-                <div className="flex flex-col gap-1.5">
-                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-light-on-surface-variant">
-                    {t.monthlySalesEyebrow}
-                  </span>
-                  <h3 className="font-headline text-[20px] font-semibold text-light-on-surface">
-                    {t.monthlySalesTitle}
-                  </h3>
-                  <p className="text-[13px] leading-6 text-light-on-surface-variant">
-                    {t.monthlySalesDesc}
-                  </p>
-                </div>
-
-                {monthlySales.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-light-outline-variant bg-light-surface-container-lowest p-4 text-[13px] text-light-on-surface-variant">
-                    {t.monthlySalesEmpty}
-                  </p>
-                ) : (
-                  <div className="flex items-end gap-3" aria-label={t.monthlySalesTitle}>
-                    {monthlySales.map((item) => {
-                      const heightPct = Math.max(
-                        6,
-                        Math.round((item.unitsSold / maxMonthlyUnits) * 100)
-                      );
-                      return (
-                        <div
-                          key={item.saleMonth}
-                          className="flex min-w-0 flex-1 flex-col items-center gap-2"
-                        >
-                          <span className="font-mono text-[11px] tabular-nums text-light-on-surface">
-                            {item.unitsSold.toLocaleString("id-ID")}
-                          </span>
-                          <div className="flex h-24 w-full items-end">
-                            <div
-                              className="w-full rounded-t-md bg-light-primary"
-                              style={{ height: `${heightPct}%` }}
-                              title={`${formatMonthLabel(item.saleMonth)} ${item.saleMonth.slice(0, 4)}: ${item.unitsSold.toLocaleString("id-ID")} ${t.monthlySalesUnit}`}
-                            />
-                          </div>
-                          <span className="w-full truncate text-center text-[11px] text-light-on-surface-variant">
-                            {formatMonthLabel(item.saleMonth)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                {t.galleryTitle}
+              </h2>
             </div>
 
-            <div
-              id="galeri"
-              className="flex scroll-mt-20 flex-col gap-6 lg:col-span-7"
-              data-reveal
-            >
-              <div className="flex flex-col gap-3">
-                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-light-on-surface-variant">
-                  {t.galleryEyebrow}
-                </span>
-                <h2
-                  id="gallery-heading"
-                  className="font-headline text-[clamp(1.65rem,3.4vw,2.35rem)] font-bold leading-tight tracking-[-0.02em] text-light-on-surface text-balance"
-                >
-                  {t.galleryTitle}
-                </h2>
-              </div>
-              <GalleryGrid items={galleryItems} emptyText={t.galleryEmpty} />
-            </div>
-          </div>
-        </section>
-
-        <Testimonials items={testimonials} />
+            <GalleryGrid items={galleryItems} />
+          </section>
+        ) : null}
 
         {socialVideos.length > 0 ? (
           <section
             id="video"
             aria-labelledby="video-heading"
-            className="border-t border-light-outline-variant bg-light-surface-container-lowest py-20 md:py-24"
+            className="relative z-10 border-t border-light-outline-variant bg-light-surface-container-lowest py-20 md:py-24"
           >
             <div className="mx-auto flex max-w-7xl flex-col gap-10 px-5 md:px-8">
               <div className="flex max-w-2xl flex-col gap-3" data-reveal>
@@ -797,12 +831,16 @@ function PublicLandingInner({
           </section>
         ) : null}
 
-        <FaqAndSuggestion faqs={faqs} />
+        {/* 7. FAQ (statis) & saran */}
+        <div className="relative z-10">
+          <FaqAndSuggestion />
+        </div>
 
+        {/* 8. Kontak CTA */}
         <section
           id="kontak"
           aria-labelledby="cta-heading"
-          className="on-dark relative scroll-mt-20 overflow-hidden border-t border-white/10 bg-dark-surface text-dark-on-surface"
+          className="on-dark relative z-10 scroll-mt-20 overflow-hidden border-t border-white/10 bg-dark-surface text-dark-on-surface"
         >
           <div
             className="hero-grid pointer-events-none absolute inset-0 opacity-70"
@@ -842,10 +880,11 @@ function PublicLandingInner({
         </section>
       </main>
 
-      <footer className="on-dark border-t border-white/10 bg-dark-surface text-dark-on-surface">
+      {/* Footer */}
+      <footer className="on-dark relative z-10 border-t border-white/10 bg-dark-surface text-dark-on-surface">
         <div className="mx-auto flex max-w-7xl flex-col gap-12 px-5 py-14 md:px-8 md:py-16">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="flex flex-col gap-4 lg:col-span-5">
+            <div className="flex flex-col gap-4 lg:col-span-4">
               <div className="flex items-center gap-3">
                 {settings.logoUrl ? (
                   <img
@@ -853,7 +892,7 @@ function PublicLandingInner({
                     alt={brandName}
                     loading="lazy"
                     decoding="async"
-                    className="h-10 w-10 rounded-md border border-white/15 bg-white object-contain p-0.5"
+                    className="h-10 w-10 object-contain"
                   />
                 ) : (
                   <span className="flex h-10 w-10 items-center justify-center rounded-md bg-white text-zinc-950">
@@ -874,17 +913,23 @@ function PublicLandingInner({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:col-span-7">
-              <nav aria-label={t.footerNavTitle} className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-12">
+              <nav
+                aria-label={t.footerNavTitle}
+                className="flex flex-col gap-3 lg:col-span-3"
+              >
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">
                   {t.footerNavTitle}
                 </span>
                 <div className="flex flex-col gap-2.5">
                   {[
                     { href: "#beranda", label: t.navHome },
+                    { href: "#tentang", label: t.profileEyebrow },
                     { href: "#katalog", label: t.navVehicles },
                     { href: "#promo", label: t.navPromo },
-                    { href: "#galeri", label: t.navGallery },
+                    ...(galleryItems.length > 0
+                      ? [{ href: "#galeri", label: t.navGallery }]
+                      : []),
                     { href: "#testimoni", label: t.navTestimonials },
                     { href: "#faq", label: t.navQa },
                   ].map((item) => (
@@ -896,10 +941,16 @@ function PublicLandingInner({
                       {item.label}
                     </a>
                   ))}
+                  <Link
+                    href="/katalog"
+                    className="w-fit text-[14px] text-zinc-200 transition-colors duration-200 hover:text-white"
+                  >
+                    {lang === "en" ? "Full Catalog" : "Semua Katalog"}
+                  </Link>
                 </div>
               </nav>
 
-              <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-6 lg:col-span-3">
                 <div className="flex flex-col gap-3">
                   <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">
                     {t.footerContactTitle}
@@ -945,27 +996,75 @@ function PublicLandingInner({
                     <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">
                       {t.footerSocialTitle}
                     </span>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-row gap-2">
                       {socialLinks.map((item) => (
                         <a
                           key={item.label}
                           href={item.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[13px] text-zinc-100 transition-colors duration-200 hover:bg-white/10"
+                          aria-label={item.label}
+                          title={item.label}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-zinc-100 transition-colors duration-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                         >
-                          <span>{item.label}</span>
-                          <ExternalIcon className="h-3 w-3" />
+                          <item.Icon />
                         </a>
                       ))}
                     </div>
                   </div>
                 ) : null}
               </div>
+
+              <div className="flex flex-col gap-3 sm:col-span-2 lg:col-span-6">
+                <h3 className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {t.footerMapTitle}
+                </h3>
+                <iframe
+                  src={googleMapsEmbedUrl}
+                  title={t.footerMapTitle}
+                  allowFullScreen
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="aspect-[4/3] w-full rounded-md border-0"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 sm:flex-row sm:items-center">
+            <span className="text-[12px] text-zinc-400">
+              &copy; {new Date().getFullYear()} {brandName}
+            </span>
+            <div className="flex items-center gap-2 text-[12px] text-zinc-400">
+              <span>Development &amp; Design By</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
+                <img
+                  src="/niraspire-logo.jpg"
+                  alt="Niraspire Labs"
+                  loading="lazy"
+                  decoding="async"
+                  className="h-5 w-5 rounded-sm object-contain"
+                />
+                <span>Niraspire Labs</span>
+              </span>
             </div>
           </div>
         </div>
       </footer>
+
+      {/* Floating WhatsApp CTA */}
+      {mainWaUrl ? (
+        <a
+          href={mainWaUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t.navWa}
+          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-white/15 bg-zinc-950 px-4 py-3 text-[13px] font-semibold text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.55)] transition-transform duration-200 hover:scale-[1.03] hover:bg-zinc-800 sm:bottom-6 sm:right-6"
+        >
+          <ChatIcon className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t.navWa}</span>
+        </a>
+      ) : null}
     </div>
   );
 }

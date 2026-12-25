@@ -1,13 +1,13 @@
 import "server-only";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
+import { STATIC_SITE_SETTINGS } from "@/lib/site-config";
 import {
-  EMPTY_SETTINGS,
-  type FaqItem,
   type GalleryItem,
   type HeroSlideItem,
   type MonthlySaleItem,
   type PromotionItem,
-  type SiteSettings,
   type SuggestionItem,
   type TestimonialItem,
   type VehicleItem,
@@ -38,28 +38,6 @@ function toIsoString(value: DateValue): string {
   return String(value);
 }
 
-function mapSettings(row: Record<string, unknown> | undefined): SiteSettings {
-  if (!row) return { ...EMPTY_SETTINGS };
-  return {
-    salesName: (row.sales_name as string | null) ?? null,
-    salesBio: (row.sales_bio as string | null) ?? null,
-    salesEmail: (row.sales_email as string | null) ?? null,
-    profileImageUrl: (row.profile_image_url as string | null) ?? null,
-    heroTitle: (row.hero_title as string | null) ?? null,
-    heroDescription: (row.hero_description as string | null) ?? null,
-    heroImageUrl: (row.hero_image_url as string | null) ?? null,
-    logoUrl: (row.logo_url as string | null) ?? null,
-    whatsappNumber: (row.whatsapp_number as string | null) ?? null,
-    whatsappMessage: (row.whatsapp_message as string | null) ?? null,
-    serviceArea: (row.service_area as string | null) ?? null,
-    instagramUrl: (row.instagram_url as string | null) ?? null,
-    facebookUrl: (row.facebook_url as string | null) ?? null,
-    youtubeUrl: (row.youtube_url as string | null) ?? null,
-    tiktokUrl: (row.tiktok_url as string | null) ?? null,
-    updatedAt: row.updated_at ? toIsoString(row.updated_at as DateValue) : null,
-  };
-}
-
 function mapVehicle(row: Record<string, unknown>): VehicleItem {
   return {
     id: String(row.id),
@@ -68,12 +46,34 @@ function mapVehicle(row: Record<string, unknown>): VehicleItem {
     variant: (row.variant as string | null) ?? null,
     description: (row.description as string | null) ?? null,
     priceLabel: (row.price_label as string | null) ?? null,
+    priceFromIdr:
+      row.price_from_idr !== null && row.price_from_idr !== undefined
+        ? Number(row.price_from_idr)
+        : null,
     imageUrl: (row.image_url as string | null) ?? null,
     soldCount: Number(row.sold_count ?? 0),
     isPublished: Boolean(row.is_published),
+    isPinned: Boolean(row.is_pinned),
     sortOrder: Number(row.sort_order ?? 0),
     updatedAt: toIsoString(row.updated_at as DateValue),
   };
+}
+
+async function hasVehiclesIsPinnedColumn(): Promise<boolean> {
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'vehicles'
+        AND column_name = 'is_pinned'
+      LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function mapPromotion(row: Record<string, unknown>, today: string): PromotionItem {
@@ -97,15 +97,6 @@ function mapPromotion(row: Record<string, unknown>, today: string): PromotionIte
     vehicleNames: Array.isArray(row.vehicle_names)
       ? row.vehicle_names.map((name) => String(name))
       : [],
-  };
-}
-
-function mapFaq(row: Record<string, unknown>): FaqItem {
-  return {
-    id: String(row.id),
-    question: String(row.question),
-    answer: String(row.answer),
-    sortOrder: Number(row.sort_order ?? 0),
   };
 }
 
@@ -159,17 +150,43 @@ function mapSuggestion(row: Record<string, unknown>): SuggestionItem {
   };
 }
 
+async function getLocalGalleryFallbackItems(): Promise<GalleryItem[]> {
+  try {
+    const dir = path.join(process.cwd(), "public", "gallery");
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    const files = entries
+      .filter(
+        (entry) =>
+          entry.isFile() && /\.(jpe?g|png|webp)$/i.test(entry.name)
+      )
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b));
+
+    return files.map((filename, idx) => ({
+      id: `local-gallery-${idx}`,
+      title: null,
+      imageUrl: `/gallery/${encodeURIComponent(filename)}`,
+      altText: "Dokumentasi Daihatsu Purwokerto",
+      isPublished: true,
+      sortOrder: idx,
+      updatedAt: "",
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function getPublicSiteData() {
+  const localGallery = await getLocalGalleryFallbackItems();
   const emptyData = {
     configured: false,
     error: false,
-    settings: { ...EMPTY_SETTINGS },
+    settings: { ...STATIC_SITE_SETTINGS },
     heroSlides: [] as HeroSlideItem[],
     vehicles: [] as VehicleItem[],
     promotions: [] as PromotionItem[],
-    galleryItems: [] as GalleryItem[],
+    galleryItems: localGallery,
     testimonials: [] as TestimonialItem[],
-    faqs: [] as FaqItem[],
     visits: { today: 0, thisMonth: 0 } as VisitStats,
     unitsSoldTotal: 0,
     monthlySales: [] as MonthlySaleItem[],
@@ -183,45 +200,45 @@ export async function getPublicSiteData() {
     const sql = getSql();
     const today = getJakartaDateString();
     const monthStart = `${today.slice(0, 7)}-01`;
+    const hasPinned = await hasVehiclesIsPinnedColumn();
 
     const [
-      settingsRows,
       slideRows,
       vehicleRows,
       promoRows,
       galleryRows,
       testimonialRows,
-      faqRows,
       visitRows,
       salesTotalRows,
       monthlySalesRows,
     ] = await Promise.all([
-      sql`
-        SELECT sales_name, sales_bio, sales_email, profile_image_url,
-               hero_title, hero_description, hero_image_url, logo_url,
-               whatsapp_number, whatsapp_message, service_area,
-               instagram_url, facebook_url, youtube_url, tiktok_url,
-               updated_at
-        FROM site_settings
-        WHERE id = 1
-        LIMIT 1
-      `,
       sql`
         SELECT id, media_type, media_url, caption, alt_text, is_published, sort_order, updated_at
         FROM hero_slides
         WHERE is_published = TRUE
         ORDER BY sort_order ASC, created_at ASC
       `,
-      sql`
-        SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
-               vs.price_label, vs.image_url, vs.sold_count, vs.is_published,
-               vs.sort_order, v.updated_at
-        FROM vehicle_sales_summary vs
-        JOIN vehicles v ON v.id = vs.id
-        WHERE vs.is_published = TRUE
-        ORDER BY vs.sort_order ASC, v.created_at ASC
-        LIMIT 5
-      `,
+      hasPinned
+        ? sql`
+            SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
+                   vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                   vs.is_published, v.is_pinned, vs.sort_order, v.updated_at
+            FROM vehicle_sales_summary vs
+            JOIN vehicles v ON v.id = vs.id
+            WHERE vs.is_published = TRUE AND v.is_pinned = TRUE
+            ORDER BY vs.sort_order ASC, v.created_at ASC
+            LIMIT 5
+          `
+        : sql`
+            SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
+                   vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                   vs.is_published, FALSE AS is_pinned, vs.sort_order, v.updated_at
+            FROM vehicle_sales_summary vs
+            JOIN vehicles v ON v.id = vs.id
+            WHERE vs.is_published = TRUE
+            ORDER BY vs.sort_order ASC, v.created_at ASC
+            LIMIT 5
+          `,
       sql`
         SELECT p.id, p.title, p.description, p.poster_url, p.starts_at, p.ends_at,
                p.service_area, p.terms, p.is_published, p.sort_order, p.updated_at,
@@ -250,12 +267,6 @@ export async function getPublicSiteData() {
         FROM testimonials
         WHERE is_published = TRUE
         ORDER BY sort_order ASC, created_at DESC
-      `,
-      sql`
-        SELECT id, question, answer, sort_order
-        FROM faqs
-        WHERE is_published = TRUE
-        ORDER BY sort_order ASC, created_at ASC
       `,
       sql`
         SELECT
@@ -299,13 +310,15 @@ export async function getPublicSiteData() {
     return {
       configured: true,
       error: false,
-      settings: mapSettings(settingsRows[0] as Record<string, unknown> | undefined),
+      settings: { ...STATIC_SITE_SETTINGS },
       heroSlides: slideRows.map((r) => mapHeroSlide(r as Record<string, unknown>)),
       vehicles: vehicleRows.map((r) => mapVehicle(r as Record<string, unknown>)),
       promotions: promoRows.map((r) => mapPromotion(r as Record<string, unknown>, today)),
-      galleryItems: galleryRows.map((r) => mapGallery(r as Record<string, unknown>)),
+      galleryItems:
+        galleryRows.length > 0
+          ? galleryRows.map((r) => mapGallery(r as Record<string, unknown>))
+          : localGallery,
       testimonials: testimonialRows.map((r) => mapTestimonial(r as Record<string, unknown>)),
-      faqs: faqRows.map((r) => mapFaq(r as Record<string, unknown>)),
       visits: {
         today: Number(visitRow?.today_views ?? 0),
         thisMonth: Number(visitRow?.month_views ?? 0),
@@ -322,31 +335,67 @@ export async function getPublicSiteData() {
   }
 }
 
-export async function getAdminSettings(): Promise<SiteSettings> {
-  const sql = getSql();
-  const rows = await sql`
-    SELECT sales_name, sales_bio, sales_email, profile_image_url,
-           hero_title, hero_description, hero_image_url, logo_url,
-           whatsapp_number, whatsapp_message, service_area,
-           instagram_url, facebook_url, youtube_url, tiktok_url,
-           updated_at
-    FROM site_settings
-    WHERE id = 1
-    LIMIT 1
-  `;
-  return mapSettings(rows[0] as Record<string, unknown> | undefined);
+
+export async function getPublishedCatalogVehicles(): Promise<{
+  configured: boolean;
+  error: boolean;
+  vehicles: VehicleItem[];
+}> {
+  if (!isDatabaseConfigured()) {
+    return { configured: false, error: false, vehicles: [] };
+  }
+  try {
+    const sql = getSql();
+    const hasPinned = await hasVehiclesIsPinnedColumn();
+    const rows = hasPinned
+      ? await sql`
+          SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
+                 vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                 vs.is_published, v.is_pinned, vs.sort_order, v.updated_at
+          FROM vehicle_sales_summary vs
+          JOIN vehicles v ON v.id = vs.id
+          WHERE vs.is_published = TRUE
+          ORDER BY v.is_pinned DESC, vs.sort_order ASC, v.created_at ASC
+        `
+      : await sql`
+          SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
+                 vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                 vs.is_published, FALSE AS is_pinned, vs.sort_order, v.updated_at
+          FROM vehicle_sales_summary vs
+          JOIN vehicles v ON v.id = vs.id
+          WHERE vs.is_published = TRUE
+          ORDER BY vs.sort_order ASC, v.created_at ASC
+        `;
+    return {
+      configured: true,
+      error: false,
+      vehicles: rows.map((r) => mapVehicle(r as Record<string, unknown>)),
+    };
+  } catch {
+    return { configured: true, error: true, vehicles: [] };
+  }
 }
 
 export async function getAdminVehicles(): Promise<VehicleItem[]> {
   const sql = getSql();
-  const rows = await sql`
-    SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
-           v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
-           v.is_published, v.sort_order, v.updated_at
-    FROM vehicles v
-    LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
-    ORDER BY v.sort_order ASC, v.created_at ASC
-  `;
+  const hasPinned = await hasVehiclesIsPinnedColumn();
+  const rows = hasPinned
+    ? await sql`
+        SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
+               v.price_from_idr, v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
+               v.is_published, v.is_pinned, v.sort_order, v.updated_at
+        FROM vehicles v
+        LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
+        ORDER BY v.is_pinned DESC, v.sort_order ASC, v.created_at ASC
+      `
+    : await sql`
+        SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
+               v.price_from_idr, v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
+               v.is_published, FALSE AS is_pinned, v.sort_order, v.updated_at
+        FROM vehicles v
+        LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
+        ORDER BY v.sort_order ASC, v.created_at ASC
+      `;
   return rows.map((r) => mapVehicle(r as Record<string, unknown>));
 }
 
@@ -422,7 +471,6 @@ export async function getAdminOverviewData() {
   const monthStart = `${today.slice(0, 7)}-01`;
 
   const [
-    settings,
     vehicles,
     promotions,
     galleryRows,
@@ -433,7 +481,6 @@ export async function getAdminOverviewData() {
     monthlyRows,
     salesTotalRows,
   ] = await Promise.all([
-    getAdminSettings(),
     getAdminVehicles(),
     getAdminPromotions(),
     sql`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_published)::int AS published FROM gallery_items`,
@@ -488,24 +535,20 @@ export async function getAdminOverviewData() {
     return diffDays >= 0 && diffDays <= 7;
   });
 
-  console.log("[dbg monthlyRows]", monthlyRows.length, JSON.stringify(monthlyRows));
   const mapped = monthlyRows.map((r) => {
     const raw = (r as Record<string, unknown>).sales_month;
     const ds = toDateString(raw as DateValue);
-    console.log("[dbg map]", typeof raw, raw instanceof Date, JSON.stringify(raw), "=>", JSON.stringify(ds));
     return {
       saleMonth: ds ?? "",
       unitsSold: Number((r as Record<string, unknown>).units_sold ?? 0),
     };
   });
-  console.log("[dbg mapped]", JSON.stringify(mapped));
   const monthlySales: MonthlySaleItem[] = mapped
     .filter((item) => item.saleMonth.length > 0)
     .reverse();
-  console.log("[dbg monthlySales]", JSON.stringify(monthlySales));
 
   return {
-    settings,
+    settings: { ...STATIC_SITE_SETTINGS },
     vehicles,
     promotions,
     counts: {

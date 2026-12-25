@@ -6,8 +6,11 @@ import {
   detectImageMime,
   getPromotionStatus,
   isBlobStorageUrl,
+  isLocalUploadPath,
+  isSafeMediaUrl,
   isValidDateRange,
   optionalHttpsUrl,
+  optionalMediaUrl,
   parseMonthKey,
 } from "../lib/validation.ts";
 
@@ -80,4 +83,15 @@ test("Month key and Blob URL checks", () => {
   assert.equal(parseMonthKey("2026-13"), null);
   assert.equal(isBlobStorageUrl("https://abc.public.blob.vercel-storage.com/x.webp"), true);
   assert.equal(isBlobStorageUrl("https://evil.example/x.webp"), false);
+});
+
+test("Local upload path and media URL validation", () => {
+  assert.equal(isLocalUploadPath("/uploads/gallery/abc-123.webp"), true);
+  assert.equal(isLocalUploadPath("/uploads/gallery/../secret.webp"), false);
+  assert.equal(isLocalUploadPath("/uploads/unknown/a.webp"), false);
+  assert.equal(optionalMediaUrl("/uploads/vehicles/car-1.jpg").error, null);
+  assert.equal(optionalMediaUrl("https://example.com/car.jpg").error, null);
+  assert.ok(optionalMediaUrl("javascript:alert(1)").error);
+  assert.equal(isSafeMediaUrl("/uploads/gallery/photo.png"), true);
+  assert.equal(isSafeMediaUrl("http://example.com/photo.png"), false);
 });

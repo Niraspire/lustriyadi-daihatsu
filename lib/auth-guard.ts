@@ -4,9 +4,12 @@ import { connection } from "next/server";
 import { auth } from "@/auth";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
 
+export type AdminRole = "admin" | "superadmin";
+
 export interface AuthenticatedAdmin {
   id: string;
   username: string;
+  role: AdminRole;
 }
 
 export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdmin | null> {
@@ -24,17 +27,24 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdmin | null
   const id = session?.user?.id;
   if (!id) return null;
 
+  const sessionRole = (session?.user as { role?: unknown } | undefined)?.role;
+  if (sessionRole !== "admin" && sessionRole !== "superadmin") {
+    return null;
+  }
+
   try {
     const sql = getSql();
     const rows = await sql`
-      SELECT id, username
+      SELECT id, username, role
       FROM admin_users
-      WHERE id = ${id} AND is_active = TRUE
+      WHERE id = ${id}
+        AND is_active = TRUE
+        AND role IN ('admin', 'superadmin')
       LIMIT 1
     `;
-    const row = rows[0] as { id: string; username: string } | undefined;
+    const row = rows[0] as { id: string; username: string; role: AdminRole } | undefined;
     if (!row) return null;
-    return { id: row.id, username: row.username };
+    return { id: row.id, username: row.username, role: row.role };
   } catch {
     return null;
   }

@@ -18,7 +18,8 @@ export async function proxy(request: NextRequest) {
 
   try {
     const session = await auth();
-    if (!session?.user?.id) {
+    const role = (session?.user as { role?: unknown } | undefined)?.role;
+    if (!session?.user?.id || (role !== "admin" && role !== "superadmin")) {
       return NextResponse.redirect(new URL("/admin/login", request.url));
     }
   } catch {

@@ -27,16 +27,21 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
 
 export const metadata: Metadata = {
   metadataBase: siteUrl ? new URL(siteUrl) : undefined,
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
   title: {
-    default: "Personal Sales Daihatsu Purwokerto",
-    template: "%s | Personal Sales Daihatsu Purwokerto",
+    default: "Daihatsu Armada Purwokerto",
+    template: "%s | Daihatsu Armada Purwokerto",
   },
   description:
     "Kanal informasi dan katalog personal sales Daihatsu wilayah Purwokerto dan Banyumas. Lihat pilihan kendaraan, promo aktif, galeri, testimoni, dan konsultasi via WhatsApp.",
   openGraph: {
     type: "website",
     locale: "id_ID",
-    title: "Personal Sales Daihatsu Purwokerto",
+    title: "Daihatsu Armada Purwokerto",
     description:
       "Katalog kendaraan, promo berlaku, galeri, dan konsultasi langsung via WhatsApp bersama personal sales Daihatsu area Purwokerto dan Banyumas.",
   },

@@ -26,9 +26,11 @@ export interface VehicleItem {
   variant: string | null;
   description: string | null;
   priceLabel: string | null;
+  priceFromIdr?: number | null;
   imageUrl: string | null;
   soldCount: number;
   isPublished: boolean;
+  isPinned: boolean;
   sortOrder: number;
   updatedAt: string;
 }
@@ -132,5 +134,6 @@ export const EMPTY_SETTINGS: SiteSettings = {
   updatedAt: null,
 };
 
+export const MAX_PINNED_VEHICLES = 5;
 export const MAX_VEHICLES = 5;
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;

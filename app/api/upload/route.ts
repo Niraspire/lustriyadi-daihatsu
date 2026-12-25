@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedAdmin } from "@/lib/auth-guard";
-import { isAllowedFolder, isBlobConfigured, uploadImageBlob } from "@/lib/blob";
+import { isAllowedFolder, saveUploadedImage } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES } from "@/lib/types";
 import { detectImageMime } from "@/lib/validation";
 
@@ -10,13 +10,6 @@ export async function POST(request: Request) {
   const admin = await getAuthenticatedAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Tidak memiliki akses." }, { status: 401 });
-  }
-
-  if (!isBlobConfigured()) {
-    return NextResponse.json(
-      { error: "Vercel Blob belum dikonfigurasi (BLOB_READ_WRITE_TOKEN)." },
-      { status: 503 }
-    );
   }
 
   let formData: FormData;
@@ -61,11 +54,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const url = await uploadImageBlob(folder, bytes, detectedMime);
+    const url = await saveUploadedImage(folder, bytes, detectedMime);
     return NextResponse.json({ url });
   } catch {
     return NextResponse.json(
-      { error: "Gagal mengunggah gambar ke penyimpanan." },
+      { error: "Gagal menyimpan gambar ke penyimpanan." },
       { status: 500 }
     );
   }

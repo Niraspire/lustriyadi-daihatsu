@@ -1,23 +1,11 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  PauseIcon,
-  PlayIcon,
-  QuoteIcon,
-} from "@/components/icons";
+import { useReducedMotion } from "motion/react";
+import type { CSSProperties } from "react";
+import { QuoteIcon } from "@/components/icons";
 import { useLang } from "@/components/public/LanguageContext";
 import type { TestimonialItem } from "@/lib/types";
 import { getInitials } from "@/lib/validation";
-
-const CAROUSEL_THRESHOLD = 5;
 
 interface TestimonialsProps {
   items: TestimonialItem[];
@@ -25,7 +13,7 @@ interface TestimonialsProps {
 
 export function Testimonials({ items }: TestimonialsProps) {
   const { t } = useLang();
-  const useCarousel = items.length >= CAROUSEL_THRESHOLD;
+  const prefersReduced = useReducedMotion();
 
   return (
     <section
@@ -53,14 +41,14 @@ export function Testimonials({ items }: TestimonialsProps) {
           <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-10 text-center text-[14px] text-zinc-300">
             {t.testimonialsEmpty}
           </div>
-        ) : useCarousel ? (
-          <TestimonialCarousel items={items} />
-        ) : (
+        ) : prefersReduced ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {items.map((item, idx) => (
               <TestimonialCard key={item.id} item={item} revealDelay={idx * 60} />
             ))}
           </div>
+        ) : (
+          <TestimonialMarquee items={items} label={t.testimonialCarouselLabel} />
         )}
       </div>
     </section>
@@ -105,210 +93,45 @@ function TestimonialCard({
   );
 }
 
-function TestimonialCarousel({ items }: { items: TestimonialItem[] }) {
-  const { t } = useLang();
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
-  const [interactionPaused, setInteractionPaused] = useState(false);
-  const [prefersReduced, setPrefersReduced] = useState(false);
+function TestimonialMarquee({
+  items,
+  label,
+}: {
+  items: TestimonialItem[];
+  label: string;
+}) {
+  const loopItems =
+    items.length < 3 ? [...items, ...items, ...items].slice(0, 3) : items;
 
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setPrefersReduced(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        const step = getStep(track);
-        if (step <= 0) return;
-        const nextIndex = Math.max(
-          0,
-          Math.min(items.length - 1, Math.round(track.scrollLeft / step))
-        );
-        setActiveIndex(nextIndex);
-      });
-    };
-
-    track.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      track.removeEventListener("scroll", onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [items.length]);
-
-  const autoActive = !prefersReduced && !userPaused;
-
-  const scrollByStep = (direction: 1 | -1) => {
-    const track = trackRef.current;
-    if (!track) return;
-    const maxScroll = track.scrollWidth - track.clientWidth;
-    const behavior: ScrollBehavior = prefersReduced ? "auto" : "smooth";
-
-    if (direction > 0 && track.scrollLeft >= maxScroll - 8) {
-      track.scrollTo({ left: 0, behavior });
-      return;
-    }
-    if (direction < 0 && track.scrollLeft <= 8) {
-      track.scrollTo({ left: maxScroll, behavior });
-      return;
-    }
-    track.scrollBy({ left: direction * getStep(track), behavior });
-  };
-
-  useEffect(() => {
-    if (!autoActive || interactionPaused) return;
-
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      const track = trackRef.current;
-      if (!track) return;
-      const maxScroll = track.scrollWidth - track.clientWidth;
-      const behavior: ScrollBehavior = "smooth";
-      if (track.scrollLeft >= maxScroll - 8) {
-        track.scrollTo({ left: 0, behavior });
-      } else {
-        track.scrollBy({ left: getStep(track), behavior });
-      }
-    }, 4500);
-
-    return () => window.clearInterval(timer);
-  }, [autoActive, interactionPaused, activeIndex]);
-
-  const jumpTo = (index: number) => {
-    const track = trackRef.current;
-    if (!track) return;
-    track.scrollTo({
-      left: index * getStep(track),
-      behavior: prefersReduced ? "auto" : "smooth",
-    });
-  };
+  const renderItems = (isDuplicate: boolean) =>
+    loopItems.map((item, idx) => (
+      <div
+        key={`${isDuplicate ? "duplicate" : "original"}-${item.id}-${idx}`}
+        aria-hidden={isDuplicate || undefined}
+        className="w-[86vw] shrink-0 sm:w-[58vw] lg:w-[calc((min(100vw,80rem)-7.75rem)/3)]"
+      >
+        <TestimonialCard item={item} />
+      </div>
+    ));
 
   return (
     <div
       role="region"
       aria-roledescription="carousel"
-      aria-label={t.testimonialCarouselLabel}
-      className="flex flex-col gap-5"
-      onMouseEnter={() => setInteractionPaused(true)}
-      onMouseLeave={() => setInteractionPaused(false)}
-      onFocusCapture={() => setInteractionPaused(true)}
-      onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setInteractionPaused(false);
-        }
-      }}
-      onPointerDown={() => setInteractionPaused(true)}
-      onPointerUp={() => setInteractionPaused(false)}
-      onPointerCancel={() => setInteractionPaused(false)}
+      aria-label={label}
+      className="gallery-marquee-root overflow-hidden"
     >
-      <div
-        ref={trackRef}
-        tabIndex={0}
-        aria-label={`${t.testimonialCarouselLabel} — ${t.testimonialSlide} ${activeIndex + 1} ${t.testimonialOf} ${items.length}`}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowRight") {
-            event.preventDefault();
-            scrollByStep(1);
-          } else if (event.key === "ArrowLeft") {
-            event.preventDefault();
-            scrollByStep(-1);
-          }
-        }}
-        className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth pb-1"
-      >
-        {items.map((item, idx) => (
-          <div
-            key={item.id}
-            data-testimonial-card
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${t.testimonialSlide} ${idx + 1} ${t.testimonialOf} ${items.length}`}
-            className="w-[86%] shrink-0 snap-start sm:w-[58%] lg:w-[calc((100%-3rem)/3)]"
-          >
-            <TestimonialCard item={item} />
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5">
-          {items.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => jumpTo(idx)}
-              aria-label={`${t.testimonialSlide} ${idx + 1}`}
-              aria-current={idx === activeIndex ? "true" : undefined}
-              className="flex h-6 items-center px-0.5"
-            >
-              <span
-                className={`block h-1.5 rounded-full transition-all duration-300 ${
-                  idx === activeIndex
-                    ? "w-6 bg-white"
-                    : "w-1.5 bg-white/30 hover:bg-white/60"
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-          ))}
+      <div className="gallery-track-left flex w-max items-stretch">
+        <div className="flex shrink-0 items-stretch gap-5 pr-5">
+          {renderItems(false)}
         </div>
-
-        <div className="flex items-center gap-2">
-          <span className="mr-1 font-mono text-[12px] tabular-nums text-zinc-300">
-            {String(activeIndex + 1).padStart(2, "0")} /{" "}
-            {String(items.length).padStart(2, "0")}
-          </span>
-          <button
-            type="button"
-            onClick={() => scrollByStep(-1)}
-            aria-label={t.testimonialPrev}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white transition-colors duration-200 hover:bg-white/10"
-          >
-            <ChevronLeftIcon />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollByStep(1)}
-            aria-label={t.testimonialNext}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white transition-colors duration-200 hover:bg-white/10"
-          >
-            <ChevronRightIcon />
-          </button>
-          {!prefersReduced ? (
-            <button
-              type="button"
-              onClick={() => setUserPaused((prev) => !prev)}
-              aria-label={autoActive ? t.testimonialPause : t.testimonialPlay}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white transition-colors duration-200 hover:bg-white/10"
-            >
-              {autoActive ? (
-                <PauseIcon className="h-4 w-4" />
-              ) : (
-                <PlayIcon className="h-4 w-4" />
-              )}
-            </button>
-          ) : null}
+        <div
+          className="flex shrink-0 items-stretch gap-5 pr-5"
+          aria-hidden="true"
+        >
+          {renderItems(true)}
         </div>
       </div>
     </div>
   );
-}
-
-function getStep(track: HTMLElement): number {
-  const firstCard = track.querySelector<HTMLElement>("[data-testimonial-card]");
-  if (!firstCard) return track.clientWidth * 0.85;
-  const styles = window.getComputedStyle(track);
-  const gap = Number.parseFloat(styles.columnGap || styles.gap || "0") || 0;
-  return firstCard.getBoundingClientRect().width + gap;
 }

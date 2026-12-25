@@ -3,14 +3,11 @@
 import { useState } from "react";
 import { ChevronDownIcon, SendIcon } from "@/components/icons";
 import { useLang } from "@/components/public/LanguageContext";
-import type { FaqItem } from "@/lib/types";
+import { STATIC_FAQS_EN, STATIC_FAQS_ID } from "@/lib/site-config";
 
-interface FaqAndSuggestionProps {
-  faqs: FaqItem[];
-}
-
-export function FaqAndSuggestion({ faqs }: FaqAndSuggestionProps) {
-  const { t } = useLang();
+export function FaqAndSuggestion() {
+  const { lang, t } = useLang();
+  const faqs = lang === "en" ? STATIC_FAQS_EN : STATIC_FAQS_ID;
   const [openId, setOpenId] = useState<string | null>(faqs[0]?.id ?? null);
   const [senderName, setSenderName] = useState("");
   const [message, setMessage] = useState("");
@@ -52,11 +49,13 @@ export function FaqAndSuggestion({ faqs }: FaqAndSuggestionProps) {
 
   return (
     <section
-      id="faq"
       aria-labelledby="faq-heading"
       className="scroll-mt-20 border-t border-light-outline-variant bg-light-surface py-20 md:py-24"
     >
-      <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-8 px-5 md:px-8 lg:grid-cols-12 lg:gap-10">
+      <div
+        id="faq"
+        className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-8 px-5 md:px-8 lg:grid-cols-12 lg:gap-10"
+      >
         <div className="flex flex-col gap-6 lg:col-span-7" data-reveal>
           <div className="flex max-w-2xl flex-col gap-3">
             <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-light-on-surface-variant">

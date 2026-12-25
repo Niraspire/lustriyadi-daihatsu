@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { getAuthenticatedAdmin } from "@/lib/auth-guard";
-import { deleteBlobIfManaged } from "@/lib/blob";
+import { deleteManagedUpload } from "@/lib/storage";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
-import { type ActionResult, MAX_VEHICLES } from "@/lib/types";
+import { type ActionResult, MAX_PINNED_VEHICLES } from "@/lib/types";
 import {
   cleanText,
   isValidDateRange,
   isValidUuid,
   optionalEmail,
-  optionalHttpsUrl,
+  optionalMediaUrl,
   optionalText,
   parseMonthKey,
   parseNonNegativeInt,
@@ -27,6 +27,7 @@ const UNAUTHORIZED: ActionResult = {
 
 function revalidatePublicAndAdmin(extraPath?: string) {
   revalidatePath("/");
+  revalidatePath("/katalog");
   revalidatePath("/admin");
   if (extraPath) revalidatePath(extraPath);
 }
@@ -128,6 +129,7 @@ export async function saveVehicleAction(payload: {
   priceLabel?: string;
   imageUrl?: string | null;
   isPublished: boolean;
+  isPinned?: boolean;
   sortOrder?: number | string;
 }): Promise<ActionResult> {
   const admin = await getAuthenticatedAdmin();
@@ -142,7 +144,7 @@ export async function saveVehicleAction(payload: {
     };
   }
 
-  const imageCheck = optionalHttpsUrl(payload.imageUrl);
+  const imageCheck = optionalMediaUrl(payload.imageUrl);
   if (imageCheck.error) {
     return { ok: false, message: imageCheck.error, fieldErrors: { imageUrl: imageCheck.error } };
   }
@@ -153,9 +155,40 @@ export async function saveVehicleAction(payload: {
   const priceLabel = optionalText(payload.priceLabel, 120);
   const sortOrder = parseSortOrder(payload.sortOrder);
   const isPublished = Boolean(payload.isPublished);
+  const isPinned = Boolean(payload.isPinned);
 
   try {
     const sql = getSql();
+    const colRows = await sql`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'vehicles'
+        AND column_name = 'is_pinned'
+      LIMIT 1
+    `;
+    const hasPinnedCol = colRows.length > 0;
+
+    if (hasPinnedCol && isPinned) {
+      const pinnedRows = payload.id
+        ? await sql`
+            SELECT COUNT(*)::int AS cnt
+            FROM vehicles
+            WHERE is_pinned = TRUE AND id <> ${payload.id}
+          `
+        : await sql`
+            SELECT COUNT(*)::int AS cnt
+            FROM vehicles
+            WHERE is_pinned = TRUE
+          `;
+      const pinnedCount = Number((pinnedRows[0] as { cnt: number } | undefined)?.cnt ?? 0);
+      if (pinnedCount >= MAX_PINNED_VEHICLES) {
+        return {
+          ok: false,
+          message: `Maksimal ${MAX_PINNED_VEHICLES} kendaraan dapat di-pin sebagai Top 5 beranda.`,
+        };
+      }
+    }
 
     if (payload.id) {
       if (!isValidUuid(payload.id)) {
@@ -170,51 +203,131 @@ export async function saveVehicleAction(payload: {
         return { ok: false, message: "Data kendaraan tidak ditemukan." };
       }
 
-      await sql`
-        UPDATE vehicles
-        SET name = ${name},
-            category = ${category},
-            variant = ${variant},
-            description = ${description},
-            price_label = ${priceLabel},
-            image_url = ${imageCheck.value},
-            is_published = ${isPublished},
-            sort_order = ${sortOrder},
-            updated_at = NOW()
-        WHERE id = ${payload.id}
-      `;
+      if (hasPinnedCol) {
+        await sql`
+          UPDATE vehicles
+          SET name = ${name},
+              category = ${category},
+              variant = ${variant},
+              description = ${description},
+              price_label = ${priceLabel},
+              image_url = ${imageCheck.value},
+              is_published = ${isPublished},
+              is_pinned = ${isPinned},
+              sort_order = ${sortOrder},
+              updated_at = NOW()
+          WHERE id = ${payload.id}
+        `;
+      } else {
+        await sql`
+          UPDATE vehicles
+          SET name = ${name},
+              category = ${category},
+              variant = ${variant},
+              description = ${description},
+              price_label = ${priceLabel},
+              image_url = ${imageCheck.value},
+              is_published = ${isPublished},
+              sort_order = ${sortOrder},
+              updated_at = NOW()
+          WHERE id = ${payload.id}
+        `;
+      }
 
       if (prev.image_url && prev.image_url !== imageCheck.value) {
-        await deleteBlobIfManaged(prev.image_url);
+        await deleteManagedUpload(prev.image_url);
       }
       revalidatePublicAndAdmin("/admin/catalog");
       return { ok: true, message: "Kendaraan berhasil diperbarui." };
     }
 
-    const countRows = await sql`SELECT COUNT(*)::int AS cnt FROM vehicles`;
-    const currentCount = Number((countRows[0] as { cnt: number } | undefined)?.cnt ?? 0);
-    if (currentCount >= MAX_VEHICLES) {
-      return {
-        ok: false,
-        message: `Katalog dibatasi maksimal ${MAX_VEHICLES} model kendaraan.`,
-      };
+    if (hasPinnedCol) {
+      await sql`
+        INSERT INTO vehicles (
+          name, category, variant, description, price_label, image_url,
+          is_published, is_pinned, sort_order
+        )
+        VALUES (
+          ${name}, ${category}, ${variant}, ${description}, ${priceLabel}, ${imageCheck.value},
+          ${isPublished}, ${isPinned}, ${sortOrder}
+        )
+      `;
+    } else {
+      await sql`
+        INSERT INTO vehicles (
+          name, category, variant, description, price_label, image_url,
+          is_published, sort_order
+        )
+        VALUES (
+          ${name}, ${category}, ${variant}, ${description}, ${priceLabel}, ${imageCheck.value},
+          ${isPublished}, ${sortOrder}
+        )
+      `;
     }
-
-    await sql`
-      INSERT INTO vehicles (
-        name, category, variant, description, price_label, image_url,
-        is_published, sort_order
-      )
-      VALUES (
-        ${name}, ${category}, ${variant}, ${description}, ${priceLabel}, ${imageCheck.value},
-        ${isPublished}, ${sortOrder}
-      )
-    `;
 
     revalidatePublicAndAdmin("/admin/catalog");
     return { ok: true, message: "Kendaraan berhasil ditambahkan." };
   } catch {
     return { ok: false, message: "Gagal menyimpan data kendaraan." };
+  }
+}
+
+export async function toggleVehiclePinAction(
+  id: string,
+  nextPinned: boolean
+): Promise<ActionResult> {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return UNAUTHORIZED;
+  if (!isValidUuid(id)) return { ok: false, message: "ID kendaraan tidak valid." };
+
+  try {
+    const sql = getSql();
+    const colRows = await sql`
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'vehicles'
+        AND column_name = 'is_pinned'
+      LIMIT 1
+    `;
+    if (colRows.length === 0) {
+      return {
+        ok: false,
+        message: "Kolom is_pinned belum tersedia di database. Jalankan migration 001 terlebih dahulu.",
+      };
+    }
+
+    if (nextPinned) {
+      const pinnedRows = await sql`
+        SELECT COUNT(*)::int AS cnt
+        FROM vehicles
+        WHERE is_pinned = TRUE AND id <> ${id}
+      `;
+      const pinnedCount = Number((pinnedRows[0] as { cnt: number } | undefined)?.cnt ?? 0);
+      if (pinnedCount >= MAX_PINNED_VEHICLES) {
+        return {
+          ok: false,
+          message: `Maksimal ${MAX_PINNED_VEHICLES} kendaraan dapat di-pin sebagai Top 5 beranda.`,
+        };
+      }
+    }
+
+    const updated = await sql`
+      UPDATE vehicles
+      SET is_pinned = ${nextPinned}, updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING id
+    `;
+    if (updated.length === 0) {
+      return { ok: false, message: "Kendaraan tidak ditemukan." };
+    }
+    revalidatePublicAndAdmin("/admin/catalog");
+    return {
+      ok: true,
+      message: nextPinned ? "Kendaraan di-pin ke Top 5 beranda." : "Pin kendaraan dilepas.",
+    };
+  } catch {
+    return { ok: false, message: "Gagal memperbarui status pin kendaraan." };
   }
 }
 
@@ -230,7 +343,7 @@ export async function deleteVehicleAction(id: string): Promise<ActionResult> {
     `;
     const deleted = rows[0] as { image_url: string | null } | undefined;
     if (!deleted) return { ok: false, message: "Kendaraan tidak ditemukan." };
-    await deleteBlobIfManaged(deleted.image_url);
+    await deleteManagedUpload(deleted.image_url);
     revalidatePublicAndAdmin("/admin/catalog");
     return { ok: true, message: "Kendaraan berhasil dihapus." };
   } catch (err) {
@@ -266,7 +379,7 @@ export async function savePromotionAction(payload: {
     return { ok: false, message: "Judul promo wajib diisi.", fieldErrors: { title: "Wajib diisi." } };
   }
 
-  const posterCheck = optionalHttpsUrl(payload.posterUrl);
+  const posterCheck = optionalMediaUrl(payload.posterUrl);
   if (posterCheck.error) {
     return { ok: false, message: posterCheck.error };
   }
@@ -319,7 +432,7 @@ export async function savePromotionAction(payload: {
       `;
 
       if (prev.poster_url && prev.poster_url !== posterCheck.value) {
-        await deleteBlobIfManaged(prev.poster_url);
+        await deleteManagedUpload(prev.poster_url);
       }
       revalidatePublicAndAdmin("/admin/promo");
       return { ok: true, message: "Promo berhasil diperbarui." };
@@ -356,7 +469,7 @@ export async function deletePromotionAction(id: string): Promise<ActionResult> {
     `;
     const deleted = rows[0] as { poster_url: string | null } | undefined;
     if (!deleted) return { ok: false, message: "Promo tidak ditemukan." };
-    await deleteBlobIfManaged(deleted.poster_url);
+    await deleteManagedUpload(deleted.poster_url);
     revalidatePublicAndAdmin("/admin/promo");
     return { ok: true, message: "Promo berhasil dihapus." };
   } catch {
@@ -375,7 +488,7 @@ export async function saveGalleryItemAction(payload: {
   const admin = await getAuthenticatedAdmin();
   if (!admin) return UNAUTHORIZED;
 
-  const imageCheck = optionalHttpsUrl(payload.imageUrl);
+  const imageCheck = optionalMediaUrl(payload.imageUrl);
   if (imageCheck.error || !imageCheck.value) {
     return { ok: false, message: imageCheck.error ?? "Gambar galeri wajib diunggah." };
   }
@@ -410,7 +523,7 @@ export async function saveGalleryItemAction(payload: {
       `;
 
       if (prev.image_url !== imageCheck.value) {
-        await deleteBlobIfManaged(prev.image_url);
+        await deleteManagedUpload(prev.image_url);
       }
       revalidatePublicAndAdmin("/admin/gallery");
       return { ok: true, message: "Foto galeri berhasil diperbarui." };
@@ -439,7 +552,7 @@ export async function deleteGalleryItemAction(id: string): Promise<ActionResult>
     `;
     const deleted = rows[0] as { image_url: string } | undefined;
     if (!deleted) return { ok: false, message: "Item galeri tidak ditemukan." };
-    await deleteBlobIfManaged(deleted.image_url);
+    await deleteManagedUpload(deleted.image_url);
     revalidatePublicAndAdmin("/admin/gallery");
     return { ok: true, message: "Foto galeri berhasil dihapus." };
   } catch {
@@ -523,7 +636,7 @@ export async function addHeroSlideAction(payload: {
   const admin = await getAuthenticatedAdmin();
   if (!admin) return UNAUTHORIZED;
 
-  const urlCheck = optionalHttpsUrl(payload.mediaUrl);
+  const urlCheck = optionalMediaUrl(payload.mediaUrl);
   if (urlCheck.error || !urlCheck.value) {
     return { ok: false, message: urlCheck.error ?? "URL media slide wajib diisi." };
   }
@@ -607,7 +720,7 @@ export async function deleteHeroSlideAction(id: string): Promise<ActionResult> {
     `;
     const deleted = rows[0] as { media_url: string } | undefined;
     if (!deleted) return { ok: false, message: "Slide tidak ditemukan." };
-    await deleteBlobIfManaged(deleted.media_url);
+    await deleteManagedUpload(deleted.media_url);
     revalidatePublicAndAdmin("/admin/hero");
     return { ok: true, message: "Slide hero berhasil dihapus." };
   } catch {
@@ -657,121 +770,5 @@ export async function deleteSuggestionAction(id: string): Promise<ActionResult> 
     return { ok: true, message: "Saran berhasil dihapus." };
   } catch {
     return { ok: false, message: "Gagal menghapus saran." };
-  }
-}
-
-export async function saveSettingsAction(payload: {
-  salesName?: string;
-  salesBio?: string;
-  salesEmail?: string;
-  profileImageUrl?: string | null;
-  heroTitle?: string;
-  heroDescription?: string;
-  heroImageUrl?: string | null;
-  logoUrl?: string | null;
-  whatsappNumber?: string;
-  whatsappMessage?: string;
-  serviceArea?: string;
-  instagramUrl?: string;
-  facebookUrl?: string;
-  youtubeUrl?: string;
-  tiktokUrl?: string;
-}): Promise<ActionResult> {
-  const admin = await getAuthenticatedAdmin();
-  if (!admin) return UNAUTHORIZED;
-
-  const emailCheck = optionalEmail(payload.salesEmail);
-  if (emailCheck.error) return { ok: false, message: emailCheck.error };
-
-  const urlChecks = {
-    profileImageUrl: optionalHttpsUrl(payload.profileImageUrl),
-    heroImageUrl: optionalHttpsUrl(payload.heroImageUrl),
-    logoUrl: optionalHttpsUrl(payload.logoUrl),
-    instagramUrl: optionalHttpsUrl(payload.instagramUrl),
-    facebookUrl: optionalHttpsUrl(payload.facebookUrl),
-    youtubeUrl: optionalHttpsUrl(payload.youtubeUrl),
-    tiktokUrl: optionalHttpsUrl(payload.tiktokUrl),
-  };
-
-  for (const [, check] of Object.entries(urlChecks)) {
-    if (check.error) return { ok: false, message: check.error };
-  }
-
-  try {
-    const sql = getSql();
-    const prevRows = await sql`
-      SELECT profile_image_url, hero_image_url, logo_url
-      FROM site_settings
-      WHERE id = 1
-      LIMIT 1
-    `;
-    const prev = prevRows[0] as
-      | {
-          profile_image_url: string | null;
-          hero_image_url: string | null;
-          logo_url: string | null;
-        }
-      | undefined;
-
-    await sql`
-      INSERT INTO site_settings (
-        id, sales_name, sales_bio, sales_email, profile_image_url,
-        hero_title, hero_description, hero_image_url, logo_url,
-        whatsapp_number, whatsapp_message, service_area,
-        instagram_url, facebook_url, youtube_url, tiktok_url, updated_at
-      )
-      VALUES (
-        1,
-        ${optionalText(payload.salesName, 120)},
-        ${optionalText(payload.salesBio, 1000)},
-        ${emailCheck.value},
-        ${urlChecks.profileImageUrl.value},
-        ${optionalText(payload.heroTitle, 180)},
-        ${optionalText(payload.heroDescription, 1000)},
-        ${urlChecks.heroImageUrl.value},
-        ${urlChecks.logoUrl.value},
-        ${optionalText(payload.whatsappNumber, 32)},
-        ${optionalText(payload.whatsappMessage, 500)},
-        ${optionalText(payload.serviceArea, 180)},
-        ${urlChecks.instagramUrl.value},
-        ${urlChecks.facebookUrl.value},
-        ${urlChecks.youtubeUrl.value},
-        ${urlChecks.tiktokUrl.value},
-        NOW()
-      )
-      ON CONFLICT (id)
-      DO UPDATE SET
-        sales_name = EXCLUDED.sales_name,
-        sales_bio = EXCLUDED.sales_bio,
-        sales_email = EXCLUDED.sales_email,
-        profile_image_url = EXCLUDED.profile_image_url,
-        hero_title = EXCLUDED.hero_title,
-        hero_description = EXCLUDED.hero_description,
-        hero_image_url = EXCLUDED.hero_image_url,
-        logo_url = EXCLUDED.logo_url,
-        whatsapp_number = EXCLUDED.whatsapp_number,
-        whatsapp_message = EXCLUDED.whatsapp_message,
-        service_area = EXCLUDED.service_area,
-        instagram_url = EXCLUDED.instagram_url,
-        facebook_url = EXCLUDED.facebook_url,
-        youtube_url = EXCLUDED.youtube_url,
-        tiktok_url = EXCLUDED.tiktok_url,
-        updated_at = NOW()
-    `;
-
-    if (prev?.profile_image_url && prev.profile_image_url !== urlChecks.profileImageUrl.value) {
-      await deleteBlobIfManaged(prev.profile_image_url);
-    }
-    if (prev?.hero_image_url && prev.hero_image_url !== urlChecks.heroImageUrl.value) {
-      await deleteBlobIfManaged(prev.hero_image_url);
-    }
-    if (prev?.logo_url && prev.logo_url !== urlChecks.logoUrl.value) {
-      await deleteBlobIfManaged(prev.logo_url);
-    }
-
-    revalidatePublicAndAdmin("/admin/settings");
-    return { ok: true, message: "Pengaturan website berhasil disimpan." };
-  } catch {
-    return { ok: false, message: "Gagal menyimpan pengaturan website." };
   }
 }

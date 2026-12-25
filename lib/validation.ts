@@ -37,6 +37,13 @@ export function parseSortOrder(value: unknown): number {
   return Math.max(-9999, Math.min(9999, Math.trunc(num)));
 }
 
+const LOCAL_UPLOAD_RE =
+  /^\/uploads\/(vehicles|promotions|gallery|hero|settings)\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/i;
+
+export function isLocalUploadPath(value: string): boolean {
+  return LOCAL_UPLOAD_RE.test(value);
+}
+
 export function isValidHttpsUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -54,6 +61,21 @@ export function optionalHttpsUrl(value: unknown): {
   if (!raw) return { value: null, error: null };
   if (!isValidHttpsUrl(raw)) {
     return { value: null, error: "URL harus diawali https:// dan valid." };
+  }
+  return { value: raw, error: null };
+}
+
+export function optionalMediaUrl(value: unknown): {
+  value: string | null;
+  error: string | null;
+} {
+  const raw = cleanText(value, 1000);
+  if (!raw) return { value: null, error: null };
+  if (!isValidHttpsUrl(raw) && !isLocalUploadPath(raw)) {
+    return {
+      value: null,
+      error: "URL media harus berupa path /uploads/... atau URL https:// yang valid.",
+    };
   }
   return { value: raw, error: null };
 }
@@ -258,5 +280,5 @@ export function isBlobStorageUrl(url: string | null | undefined): url is string 
 
 export function isSafeMediaUrl(url: string | null | undefined): boolean {
   if (!url) return false;
-  return isValidHttpsUrl(url);
+  return isValidHttpsUrl(url) || isLocalUploadPath(url);
 }

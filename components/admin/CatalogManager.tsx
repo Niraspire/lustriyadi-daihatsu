@@ -2,7 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { deleteVehicleAction, saveVehicleAction } from "@/app/admin/actions";
+import {
+  deleteVehicleAction,
+  saveVehicleAction,
+  toggleVehiclePinAction,
+} from "@/app/admin/actions";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import {
@@ -14,7 +18,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/icons";
-import { MAX_VEHICLES, type VehicleItem } from "@/lib/types";
+import { MAX_PINNED_VEHICLES, type VehicleItem } from "@/lib/types";
 
 const CATEGORIES = [
   "Compact SUV",
@@ -35,6 +39,7 @@ interface VehicleFormState {
   imageUrl: string | null;
   sortOrder: string;
   isPublished: boolean;
+  isPinned: boolean;
 }
 
 const EMPTY_FORM: VehicleFormState = {
@@ -47,18 +52,29 @@ const EMPTY_FORM: VehicleFormState = {
   imageUrl: null,
   sortOrder: "0",
   isPublished: false,
+  isPinned: false,
 };
 
 export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
   const router = useRouter();
   const [view, setView] = useState<"list" | "grid">("list");
+  const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<VehicleFormState>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<VehicleItem | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const atLimit = vehicles.length >= MAX_VEHICLES;
+  const pinnedCount = vehicles.filter((v) => v.isPinned).length;
+  const filteredVehicles = vehicles.filter((v) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      v.name.toLowerCase().includes(q) ||
+      (v.variant ?? "").toLowerCase().includes(q) ||
+      (v.category ?? "").toLowerCase().includes(q)
+    );
+  });
 
   function showFeedback(ok: boolean, text: string) {
     setFeedback({ ok, text });
@@ -81,6 +97,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       imageUrl: v.imageUrl,
       sortOrder: String(v.sortOrder),
       isPublished: v.isPublished,
+      isPinned: v.isPinned,
     });
     setModalOpen(true);
   }
@@ -98,12 +115,21 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
         imageUrl: form.imageUrl,
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
+        isPinned: form.isPinned,
       });
       showFeedback(res.ok, res.message);
       if (res.ok) {
         setModalOpen(false);
         router.refresh();
       }
+    });
+  }
+
+  function handleTogglePin(v: VehicleItem) {
+    startTransition(async () => {
+      const res = await toggleVehiclePinAction(v.id, !v.isPinned);
+      showFeedback(res.ok, res.message);
+      if (res.ok) router.refresh();
     });
   }
 
@@ -122,14 +148,22 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-headline text-[24px] leading-[30px] font-semibold text-light-on-surface">
-            Daftar kendaraan ({vehicles.length} / {MAX_VEHICLES})
+            Daftar kendaraan ({vehicles.length})
           </h2>
           <p className="text-[13px] text-light-on-surface-variant">
-            Kelola maksimal 5 model kendaraan yang tampil di katalog publik.
+            Top 5 beranda (pin): {pinnedCount} / {MAX_PINNED_VEHICLES} model. Semua unit published tampil di /katalog.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari model / varian..."
+            aria-label="Cari kendaraan"
+            className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-[13px] w-48 sm:w-56"
+          />
           <div
             role="group"
             aria-label="Pilih tampilan katalog"
@@ -165,9 +199,8 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
 
           <button
             type="button"
-            disabled={atLimit}
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold hover:bg-light-primary-container disabled:opacity-50 transition-colors duration-150"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold hover:bg-light-primary-container transition-colors duration-150"
           >
             <PlusIcon className="w-4 h-4" />
             <span>Tambah kendaraan</span>
@@ -188,16 +221,18 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
         </p>
       ) : null}
 
-      {vehicles.length === 0 ? (
+      {filteredVehicles.length === 0 ? (
         <div className="bg-light-surface-container-lowest border border-dashed border-light-outline-variant rounded-md p-10 text-center flex flex-col items-center gap-2">
           <CarIcon className="w-6 h-6 text-light-outline" />
           <p className="text-[14px] text-light-on-surface-variant">
-            Belum ada kendaraan. Klik Tambah kendaraan untuk mulai mengisi katalog.
+            {vehicles.length === 0
+              ? "Belum ada kendaraan. Klik Tambah kendaraan untuk mulai mengisi katalog."
+              : "Tidak ada kendaraan yang cocok dengan pencarian."}
           </p>
         </div>
       ) : view === "list" ? (
         <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden divide-y divide-light-outline-variant">
-          {vehicles.map((v) => (
+          {filteredVehicles.map((v) => (
             <article
               key={v.id}
               className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -228,6 +263,11 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                     >
                       {v.isPublished ? "Published" : "Draft"}
                     </span>
+                    {v.isPinned ? (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-chart-blue-tint text-light-on-surface">
+                        Top 5
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-light-on-surface-variant">
                     <span>{v.category || "-"}</span>
@@ -239,6 +279,18 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
               </div>
 
               <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => handleTogglePin(v)}
+                  className={`px-3 py-1.5 rounded border text-[12px] font-semibold transition-colors ${
+                    v.isPinned
+                      ? "border-light-primary bg-light-primary text-light-on-primary"
+                      : "border-light-outline-variant bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container"
+                  }`}
+                >
+                  {v.isPinned ? "Unpin" : "Pin Top 5"}
+                </button>
                 <button
                   type="button"
                   onClick={() => openEdit(v)}
@@ -261,7 +313,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {vehicles.map((v) => (
+          {filteredVehicles.map((v) => (
             <article
               key={v.id}
               className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col justify-between"
@@ -297,21 +349,35 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                   </span>
                 </div>
               </div>
-              <div className="p-4 pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+              <div className="p-4 pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => openEdit(v)}
-                  className="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-[12px] font-semibold text-light-on-surface"
+                  disabled={pending}
+                  onClick={() => handleTogglePin(v)}
+                  className={`px-2.5 py-1.5 rounded border text-[12px] font-semibold ${
+                    v.isPinned
+                      ? "border-light-primary bg-light-primary text-light-on-primary"
+                      : "border-light-outline-variant bg-light-surface-container-low text-light-on-surface"
+                  }`}
                 >
-                  Edit
+                  {v.isPinned ? "Top 5" : "Pin"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(v)}
-                  className="px-3 py-1.5 rounded border border-light-outline-variant text-[12px] font-semibold text-light-error"
-                >
-                  Hapus
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(v)}
+                    className="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-[12px] font-semibold text-light-on-surface"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(v)}
+                    className="px-3 py-1.5 rounded border border-light-outline-variant text-[12px] font-semibold text-light-error"
+                  >
+                    Hapus
+                  </button>
+                </div>
               </div>
             </article>
           ))}
@@ -457,6 +523,16 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
               </div>
             </div>
 
+            <label className="flex items-center gap-2 text-[13px] font-semibold text-light-on-surface cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isPinned}
+                onChange={(e) => setForm((f) => ({ ...f, isPinned: e.target.checked }))}
+                className="w-4 h-4 rounded border-light-outline-variant"
+              />
+              <span>Pin sebagai Top 5 di beranda (maks. {MAX_PINNED_VEHICLES})</span>
+            </label>
+
             <p className="text-[12px] text-light-on-surface-variant">
               Unit terjual dihitung otomatis dari catatan penjualan bulanan di halaman Ringkasan.
               {form.id
@@ -495,7 +571,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Hapus kendaraan?"
-        description={`Unit "${deleteTarget?.name ?? ""}" akan dihapus dari katalog dan file gambar di Vercel Blob akan dibersihkan.`}
+        description={`Unit "${deleteTarget?.name ?? ""}" akan dihapus dari katalog dan file gambar di penyimpanan akan dibersihkan.`}
         pending={pending}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDelete}

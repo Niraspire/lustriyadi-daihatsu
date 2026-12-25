@@ -16,7 +16,6 @@ import {
   MegaphoneIcon,
   MenuIcon,
   QuoteIcon,
-  SettingsIcon,
 } from "@/components/icons";
 
 interface AdminShellProps {
@@ -33,7 +32,6 @@ const NAV_ITEMS = [
   { href: "/admin/promo", label: "Promo & Poster", icon: "promo" },
   { href: "/admin/gallery", label: "Galeri Foto", icon: "gallery" },
   { href: "/admin/testimonials", label: "Testimoni", icon: "quote" },
-  { href: "/admin/settings", label: "Pengaturan Website", icon: "settings" },
 ] as const;
 
 function NavIcon({ name }: { name: (typeof NAV_ITEMS)[number]["icon"] }) {
@@ -52,8 +50,6 @@ function NavIcon({ name }: { name: (typeof NAV_ITEMS)[number]["icon"] }) {
       return <ImageIcon className="w-4 h-4 shrink-0" />;
     case "quote":
       return <QuoteIcon className="w-4 h-4 shrink-0" />;
-    case "settings":
-      return <SettingsIcon className="w-4 h-4 shrink-0" />;
   }
 }
 

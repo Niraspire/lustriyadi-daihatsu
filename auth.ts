@@ -44,7 +44,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         try {
           const sql = getSql();
           const rows = await sql`
-            SELECT id, username, password_hash, is_active, failed_login_attempts, locked_until
+            SELECT id, username, role, password_hash, is_active, failed_login_attempts, locked_until
             FROM admin_users
             WHERE username = ${rawUser}
             LIMIT 1
@@ -54,6 +54,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             | {
                 id: string;
                 username: string;
+                role: string;
                 password_hash: string;
                 is_active: boolean;
                 failed_login_attempts: number;
@@ -61,7 +62,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               }
             | undefined;
 
-          if (!user || !user.is_active) {
+          if (
+            !user ||
+            !user.is_active ||
+            (user.role !== "admin" && user.role !== "superadmin")
+          ) {
             await bcrypt.compare(rawPassword, await getDummyHash());
             return null;
           }
@@ -105,6 +110,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return {
             id: user.id,
             name: user.username,
+            role: user.role,
           };
         } catch {
           return null;

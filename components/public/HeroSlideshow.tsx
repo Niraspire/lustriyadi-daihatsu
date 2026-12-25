@@ -2,12 +2,7 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  ArrowRightIcon,
-  ChatIcon,
-  PauseIcon,
-  PlayIcon,
-} from "@/components/icons";
+import { ArrowRightIcon, ChatIcon } from "@/components/icons";
 import { useLang } from "@/components/public/LanguageContext";
 import type { HeroSlideItem } from "@/lib/types";
 
@@ -19,7 +14,7 @@ interface HeroSlideshowProps {
   whatsappUrl: string | null;
 }
 
-const AUTOPLAY_MS = 6500;
+const AUTOPLAY_MS = 3000;
 
 const getFalse = () => false;
 const getTrue = () => true;
@@ -50,9 +45,8 @@ export function HeroSlideshow({
   heroImageUrl,
   whatsappUrl,
 }: HeroSlideshowProps) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
   const [interactionPaused, setInteractionPaused] = useState(false);
   // Media queries and mount state come from external stores so SSR and the
   // hydration render match (server snapshot = static, no parallax).
@@ -88,8 +82,7 @@ export function HeroSlideshow({
     effectiveSlides.length > 0 ? activeIndex % effectiveSlides.length : 0;
   const currentSlide = effectiveSlides[safeIndex];
 
-  const autoplayActive =
-    effectiveSlides.length > 1 && !prefersReduced && !userPaused;
+  const autoplayActive = effectiveSlides.length > 1 && !prefersReduced;
 
   useEffect(() => {
     if (!autoplayActive || interactionPaused) return;
@@ -120,7 +113,7 @@ export function HeroSlideshow({
       id="beranda"
       ref={sectionRef}
       aria-labelledby="hero-heading"
-      className="on-dark relative isolate flex min-h-[min(760px,calc(100svh-4rem))] flex-col overflow-hidden bg-dark-surface text-dark-on-surface lg:min-h-[min(840px,calc(100svh-4rem))]"
+      className="on-dark relative isolate flex min-h-svh flex-col overflow-hidden bg-dark-surface text-dark-on-surface"
       onMouseEnter={() => setInteractionPaused(true)}
       onMouseLeave={() => setInteractionPaused(false)}
       onFocusCapture={() => setInteractionPaused(true)}
@@ -197,8 +190,8 @@ export function HeroSlideshow({
         </motion.div>
       </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between gap-12 px-5 py-12 md:px-8 md:py-16 lg:py-20">
-        <div className="flex max-w-3xl flex-1 flex-col justify-center">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between gap-10 px-5 pt-24 pb-10 md:px-8 md:pt-28 md:pb-12">
+        <div className="-mt-4 flex max-w-3xl flex-1 flex-col justify-center md:-mt-8">
           <div className="flex items-center gap-3">
             <span className="h-px w-8 bg-white/50" aria-hidden="true" />
             <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-200">
@@ -208,13 +201,15 @@ export function HeroSlideshow({
 
           <h1
             id="hero-heading"
-            className="mt-6 font-display text-[clamp(2.35rem,6.2vw,4.75rem)] font-bold leading-[1.02] tracking-[-0.03em] text-white text-balance"
+            className="mt-5 font-display text-[clamp(2.35rem,6vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-white text-balance"
           >
-            {heroTitle || t.heroFallbackTitle}
+            {lang === "en" ? t.heroFallbackTitle : heroTitle || t.heroFallbackTitle}
           </h1>
 
-          <p className="mt-6 max-w-xl text-[15px] leading-7 text-zinc-200 md:text-[18px] md:leading-8">
-            {heroDescription || t.heroFallbackDesc}
+          <p className="mt-5 max-w-xl text-[15px] leading-7 text-zinc-200 md:text-[18px] md:leading-8">
+            {lang === "en"
+              ? t.heroFallbackDesc
+              : heroDescription || t.heroFallbackDesc}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -290,20 +285,6 @@ export function HeroSlideshow({
               </div>
             ) : null}
 
-            {effectiveSlides.length > 1 && !prefersReduced ? (
-              <button
-                type="button"
-                onClick={() => setUserPaused((prev) => !prev)}
-                aria-label={autoplayActive ? t.heroPause : t.heroPlay}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 text-white transition-colors duration-200 hover:bg-white/10"
-              >
-                {autoplayActive ? (
-                  <PauseIcon className="h-3.5 w-3.5" />
-                ) : (
-                  <PlayIcon className="h-3.5 w-3.5" />
-                )}
-              </button>
-            ) : null}
           </div>
         </div>
       </div>

@@ -28,6 +28,8 @@ export const authConfig = {
       if (user?.id) {
         token.uid = user.id;
         token.username = user.name ?? "";
+        const role = (user as { role?: unknown }).role;
+        token.role = typeof role === "string" ? role : "";
       }
       return token;
     },
@@ -36,6 +38,8 @@ export const authConfig = {
         session.user.id = token.uid;
         session.user.name =
           typeof token.username === "string" ? token.username : "";
+        (session.user as { role?: string }).role =
+          typeof token.role === "string" ? token.role : "";
       }
       return session;
     },
