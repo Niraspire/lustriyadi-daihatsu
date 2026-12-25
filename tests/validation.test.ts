@@ -6,12 +6,18 @@ import {
   detectImageMime,
   getPromotionStatus,
   isBlobStorageUrl,
+  isDirectMediaUrl,
   isLocalUploadPath,
   isSafeMediaUrl,
   isValidDateRange,
+  formatRupiahWithWords,
+  getStartingOtrPrice,
   optionalHttpsUrl,
   optionalMediaUrl,
   parseMonthKey,
+  parseOptionalPriceIdr,
+  parseVehicleGalleryUrls,
+  parseVehicleVideos,
 } from "../lib/validation.ts";
 
 test("WhatsApp URL normalization and encoding", () => {
@@ -27,6 +33,9 @@ test("HTTPS URL validation blocks non-HTTPS schemes", () => {
   assert.equal(optionalHttpsUrl("https://example.com/a.jpg").error, null);
   assert.ok(optionalHttpsUrl("javascript:alert(1)").error);
   assert.ok(optionalHttpsUrl("http://example.com/a.jpg").error);
+  assert.ok(optionalHttpsUrl("https://user:pass@example.com/a.jpg").error);
+  assert.ok(optionalHttpsUrl("https://127.0.0.1/a.jpg").error);
+  assert.ok(optionalHttpsUrl("https://localhost./a.jpg").error);
   assert.equal(optionalHttpsUrl("").value, null);
 });
 
@@ -91,7 +100,22 @@ test("Local upload path and media URL validation", () => {
   assert.equal(isLocalUploadPath("/uploads/unknown/a.webp"), false);
   assert.equal(optionalMediaUrl("/uploads/vehicles/car-1.jpg").error, null);
   assert.equal(optionalMediaUrl("https://example.com/car.jpg").error, null);
+  assert.equal(isLocalUploadPath("/uploads/vehicles/clip-1.mp4"), true);
+  assert.equal(isDirectMediaUrl("https://example.com/car.jpg?size=large", "image"), true);
+  assert.equal(isDirectMediaUrl("https://example.com/share/car", "image"), false);
+  assert.equal(isDirectMediaUrl("https://example.com/clip.mp4", "video"), true);
+  assert.equal(isDirectMediaUrl("https://localhost./clip.mp4", "video"), false);
+  assert.ok(parseVehicleGalleryUrls(["https://example.com/share"]).error);
+  assert.ok(parseVehicleVideos([{ url: "https://example.com/post/123" }]).error);
   assert.ok(optionalMediaUrl("javascript:alert(1)").error);
   assert.equal(isSafeMediaUrl("/uploads/gallery/photo.png"), true);
   assert.equal(isSafeMediaUrl("http://example.com/photo.png"), false);
+});
+
+test("Rupiah prices are formatted with Indonesian words", () => {
+  assert.deepEqual(parseOptionalPriceIdr("5.000.000"), { value: 5_000_000, error: null });
+  assert.ok(parseOptionalPriceIdr(-5_000_000).error);
+  assert.ok(parseOptionalPriceIdr("5.5").error);
+  assert.equal(formatRupiahWithWords(5_000_000), "Rp5.000.000 (lima juta)");
+  assert.equal(getStartingOtrPrice({ priceLabel: "5000000" }).formatted, "Rp5.000.000 (lima juta)");
 });

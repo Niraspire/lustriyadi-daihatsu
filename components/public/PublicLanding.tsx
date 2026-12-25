@@ -3,6 +3,7 @@
 import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { useCallback, useState } from "react";
 import {
   ArrowRightIcon,
   CarIcon,
@@ -27,6 +28,8 @@ import { PublicHeader } from "@/components/public/PublicHeader";
 import { ScrollEffects } from "@/components/public/ScrollEffects";
 import { Testimonials } from "@/components/public/Testimonials";
 import { VisitTracker } from "@/components/public/VisitTracker";
+import { VehicleDetailModal } from "@/components/public/VehicleDetailModal";
+import { VehicleImageSlider } from "@/components/public/VehicleImageSlider";
 import { SOCIAL_VIDEOS } from "@/lib/social-videos";
 import type {
   GalleryItem,
@@ -43,6 +46,8 @@ import {
   buildWhatsappUrl,
   formatIndonesianDate,
   formatMonthLabel,
+  getStartingOtrPrice,
+  getVehicleImages,
   getInitials,
   isSafeMediaUrl,
   isValidHttpsUrl,
@@ -83,6 +88,8 @@ function PublicLandingInner({
   monthlySales,
 }: PublicLandingProps) {
   const { lang, t } = useLang();
+  const [selectedVehicle, setSelectedVehicle] = useState<VehicleItem | null>(null);
+  const closeVehicleDetail = useCallback(() => setSelectedVehicle(null), []);
 
   const brandName = settings.salesName || "Daihatsu Purwokerto";
   const baseWaMessage =
@@ -154,6 +161,7 @@ function PublicLandingInner({
     idx: number,
     compact: boolean
   ) => {
+    const displayPrice = getStartingOtrPrice(vehicle).formatted || t.askPrice;
     const waUrl = buildWhatsappUrl(
       settings.whatsappNumber,
       compact
@@ -173,35 +181,30 @@ function PublicLandingInner({
             compact ? "aspect-[16/10]" : "aspect-[16/9]"
           }`}
         >
-          {vehicle.imageUrl ? (
-            <img
-              src={vehicle.imageUrl}
-              alt={vehicle.name}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-dark-surface">
-              <CarIcon className="h-10 w-10 text-zinc-500" />
-            </div>
-          )}
-
-          <div className="absolute inset-x-4 top-4 flex flex-wrap items-center justify-between gap-2">
-            {vehicle.category ? (
-              <span className="inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-900 backdrop-blur-sm">
-                {vehicle.category}
-              </span>
-            ) : (
-              <span />
-            )}
-            {vehicle.soldCount > 0 ? (
-              <span className="inline-flex items-center rounded-full bg-zinc-950/80 px-3 py-1 font-mono text-[11px] tabular-nums text-white backdrop-blur-sm">
-                {vehicle.soldCount.toLocaleString("id-ID")}{" "}
-                {t.catalogSoldLabel}
-              </span>
-            ) : null}
-          </div>
+          <VehicleImageSlider
+            vehicleName={vehicle.name}
+            images={getVehicleImages(vehicle)}
+            videoCount={vehicle.videos?.length ?? 0}
+            onOpenDetail={() => setSelectedVehicle(vehicle)}
+            aspectClassName={compact ? "aspect-[16/10]" : "aspect-[16/9]"}
+            badges={
+              <div className="absolute inset-x-4 top-4 flex flex-wrap items-center justify-between gap-2">
+                {vehicle.category ? (
+                  <span className="inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-900 backdrop-blur-sm">
+                    {vehicle.category}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {vehicle.soldCount > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-zinc-950/80 px-3 py-1 font-mono text-[11px] tabular-nums text-white backdrop-blur-sm">
+                    {vehicle.soldCount.toLocaleString("id-ID")}{" "}
+                    {t.catalogSoldLabel}
+                  </span>
+                ) : null}
+              </div>
+            }
+          />
         </div>
 
         <div className="flex flex-1 flex-col gap-3 p-5 md:p-6">
@@ -214,7 +217,7 @@ function PublicLandingInner({
               {vehicle.name}
             </h3>
             <span className="shrink-0 font-mono text-[13px] font-medium tabular-nums text-light-primary">
-              {vehicle.priceLabel || t.askPrice}
+              {displayPrice}
             </span>
           </div>
 
@@ -228,17 +231,26 @@ function PublicLandingInner({
             <span className="text-[12px] text-light-on-surface-variant">
               {vehicle.variant || t.catalogVariantFallback}
             </span>
-            {waUrl ? (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-light-primary px-4 py-2 text-[13px] font-semibold text-light-on-primary transition-colors duration-200 hover:bg-light-primary-container"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedVehicle(vehicle)}
+                className="rounded-full border border-light-outline-variant px-3 py-2 text-[12px] font-semibold text-light-on-surface hover:bg-light-surface-container-low"
               >
-                <ChatIcon className="h-4 w-4" />
-                <span>{t.askUnit}</span>
-              </a>
-            ) : null}
+                Detail
+              </button>
+              {waUrl ? (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-light-primary px-4 py-2 text-[13px] font-semibold text-light-on-primary transition-colors duration-200 hover:bg-light-primary-container"
+                >
+                  <ChatIcon className="h-4 w-4" />
+                  <span>{t.askUnit}</span>
+                </a>
+              ) : null}
+            </div>
           </div>
         </div>
       </article>
@@ -354,6 +366,12 @@ function PublicLandingInner({
                       <span>{t.ctaBandBtn}</span>
                     </a>
                   ) : null}
+                  <VehicleDetailModal
+                    key={selectedVehicle?.id ?? "closed"}
+                    vehicle={selectedVehicle}
+                    whatsappNumber={settings.whatsappNumber}
+                    onClose={closeVehicleDetail}
+                  />
                 </div>
 
                 <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-5 text-[14px] lg:col-span-5">

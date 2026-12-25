@@ -18,7 +18,11 @@ async function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const admin = await requireAdminPage();
   const unreadSuggestions = await getAdminUnreadSuggestionsCount();
   return (
-    <AdminShell username={admin.username} unreadSuggestions={unreadSuggestions}>
+    <AdminShell
+      username={admin.username}
+      role={admin.role}
+      unreadSuggestions={unreadSuggestions}
+    >
       {children}
     </AdminShell>
   );

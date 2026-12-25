@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CloseIcon, UploadIcon } from "@/components/icons";
+import { uploadMediaFile } from "@/lib/upload-client";
 
 interface ImageUploadFieldProps {
   id: string;
@@ -40,21 +41,10 @@ export function ImageUploadField({
 
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", folder);
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        setError(data.error ?? "Gagal mengunggah gambar.");
-      } else {
-        onChange(data.url);
-      }
-    } catch {
-      setError("Gagal mengunggah gambar.");
+      const result = await uploadMediaFile({ file, folder, kind: "image" });
+      onChange(result.url);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Gagal mengunggah gambar.");
     } finally {
       setUploading(false);
     }

@@ -16,15 +16,24 @@ import {
   MegaphoneIcon,
   MenuIcon,
   QuoteIcon,
+  UsersIcon,
 } from "@/components/icons";
 
 interface AdminShellProps {
   username: string;
+  role: "admin" | "superadmin";
   unreadSuggestions: number;
   children: ReactNode;
 }
 
-const NAV_ITEMS = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: "chart" | "inbox" | "carousel" | "car" | "promo" | "gallery" | "quote" | "users";
+  superadminOnly?: boolean;
+};
+
+const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin", label: "Ringkasan & Grafik", icon: "chart" },
   { href: "/admin/saran", label: "Saran & Masukan", icon: "inbox" },
   { href: "/admin/hero", label: "Hero Slide Show", icon: "carousel" },
@@ -32,7 +41,8 @@ const NAV_ITEMS = [
   { href: "/admin/promo", label: "Promo & Poster", icon: "promo" },
   { href: "/admin/gallery", label: "Galeri Foto", icon: "gallery" },
   { href: "/admin/testimonials", label: "Testimoni", icon: "quote" },
-] as const;
+  { href: "/admin/admins", label: "Manajemen Admin", icon: "users", superadminOnly: true },
+];
 
 function NavIcon({ name }: { name: (typeof NAV_ITEMS)[number]["icon"] }) {
   switch (name) {
@@ -50,19 +60,25 @@ function NavIcon({ name }: { name: (typeof NAV_ITEMS)[number]["icon"] }) {
       return <ImageIcon className="w-4 h-4 shrink-0" />;
     case "quote":
       return <QuoteIcon className="w-4 h-4 shrink-0" />;
+    case "users":
+      return <UsersIcon className="w-4 h-4 shrink-0" />;
   }
 }
 
 export function AdminShell({
   username,
+  role,
   unreadSuggestions,
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.superadminOnly || role === "superadmin"
+  );
 
   const currentItem =
-    NAV_ITEMS.find((item) =>
+    visibleNavItems.find((item) =>
       item.href === "/admin"
         ? pathname === "/admin"
         : pathname.startsWith(item.href)
@@ -102,7 +118,7 @@ export function AdminShell({
             aria-label="Navigasi admin"
             className={`${navOpen ? "flex" : "hidden"} lg:flex flex-col gap-1 p-3`}
           >
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active =
                 item.href === "/admin"
                   ? pathname === "/admin"

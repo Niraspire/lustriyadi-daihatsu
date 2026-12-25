@@ -38,7 +38,7 @@ export function parseSortOrder(value: unknown): number {
 }
 
 const LOCAL_UPLOAD_RE =
-  /^\/uploads\/(vehicles|promotions|gallery|hero|settings)\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/i;
+  /^\/uploads\/(vehicles|promotions|gallery|hero|settings)\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|mp4|webm|mov)$/i;
 
 export function isLocalUploadPath(value: string): boolean {
   return LOCAL_UPLOAD_RE.test(value);
@@ -47,10 +47,63 @@ export function isLocalUploadPath(value: string): boolean {
 export function isValidHttpsUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:";
+    const host = parsed.hostname.replace(/\.$/, "").replace(/^\[|\]$/g, "").toLowerCase();
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      !host ||
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local")
+    ) {
+      return false;
+    }
+
+    const octets = host.split(".").map(Number);
+    if (
+      octets.length === 4 &&
+      octets.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)
+    ) {
+      const [a, b] = octets;
+      if (
+        a === 0 || a === 10 || a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        a >= 224
+      ) {
+        return false;
+      }
+    }
+    if (
+      host === "::1" ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("fe8") ||
+      host.startsWith("fe9") ||
+      host.startsWith("fea") ||
+      host.startsWith("feb") ||
+      host.startsWith("::ffff:")
+    ) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
+}
+
+export function isDirectMediaUrl(
+  value: string,
+  mediaType: "image" | "video"
+): boolean {
+  const isLocal = isLocalUploadPath(value);
+  if (!isLocal && !isValidHttpsUrl(value)) return false;
+  const pathname = isLocal ? value.split(/[?#]/, 1)[0] : new URL(value).pathname;
+  return mediaType === "image"
+    ? /\.(jpe?g|png|webp)$/i.test(pathname)
+    : /\.(mp4|webm|mov)$/i.test(pathname);
 }
 
 export function optionalHttpsUrl(value: unknown): {
@@ -281,4 +334,226 @@ export function isBlobStorageUrl(url: string | null | undefined): url is string 
 export function isSafeMediaUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   return isValidHttpsUrl(url) || isLocalUploadPath(url);
+}
+
+export function formatRupiah(value: number | null | undefined): string {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) return "";
+  return `Rp${String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+export function formatIndonesianNumber(value: number): string {
+  if (!Number.isSafeInteger(value) || value < 0) return "";
+  const units = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
+  const belowThousand = (n: number): string => {
+    if (n < 10) return units[n];
+    if (n === 10) return "sepuluh";
+    if (n === 11) return "sebelas";
+    if (n < 20) return `${belowThousand(n - 10)} belas`;
+    if (n < 100) {
+      return `${units[Math.floor(n / 10)]} puluh${n % 10 ? ` ${units[n % 10]}` : ""}`;
+    }
+    if (n < 200) return `seratus${n % 100 ? ` ${belowThousand(n % 100)}` : ""}`;
+    return `${units[Math.floor(n / 100)]} ratus${n % 100 ? ` ${belowThousand(n % 100)}` : ""}`;
+  };
+  const scales = [
+    [1_000_000_000_000, "triliun"],
+    [1_000_000_000, "miliar"],
+    [1_000_000, "juta"],
+    [1_000, "ribu"],
+  ] as const;
+  for (const [scale, label] of scales) {
+    if (value >= scale) {
+      const count = Math.floor(value / scale);
+      const prefix = scale === 1_000 && count === 1 ? "se" : formatIndonesianNumber(count);
+      const remainder = value % scale;
+      return `${prefix} ${label}${remainder ? ` ${formatIndonesianNumber(remainder)}` : ""}`;
+    }
+  }
+  return belowThousand(value);
+}
+
+export function formatRupiahWithWords(value: number | null | undefined): string {
+  const number = formatRupiah(value);
+  if (!number || typeof value !== "number") return number;
+  return `${number} (${formatIndonesianNumber(value)})`;
+}
+
+export function formatPriceLabel(value: string | null | undefined): string {
+  const label = value?.trim() ?? "";
+  if (!label) return "";
+  const parsed = parseOptionalPriceIdr(label);
+  return parsed.value && parsed.value > 0 ? formatRupiahWithWords(parsed.value) : label;
+}
+
+export function formatIndonesianPriceInput(value: unknown): string {
+  const raw = typeof value === "number" ? String(value) : String(value ?? "");
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  const numeric = Number(digits);
+  if (!Number.isSafeInteger(numeric)) return raw;
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export function parseOptionalPriceIdr(value: unknown): {
+  value: number | null;
+  error: string | null;
+} {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return { value: null, error: null };
+  }
+  const raw = typeof value === "number" ? String(value) : String(value).trim();
+  const grouped = raw.replace(/^(rp\.?\s*)/i, "").replace(/\s/g, "");
+  const isPlainInteger = /^\d+$/.test(grouped);
+  const hasValidGrouping = /^\d{1,3}([.,_])\d{3}(?:\1\d{3})*$/.test(grouped);
+  if (!isPlainInteger && !hasValidGrouping) {
+    return { value: null, error: "Harga OTR harus berupa angka Rupiah yang valid." };
+  }
+  const digits = grouped.replace(/[.,_]/g, "");
+  const parsed = Number(digits);
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 100_000_000_000) {
+    return { value: null, error: "Nominal harga OTR di luar batas yang didukung." };
+  }
+  return { value: parsed, error: null };
+}
+
+export function parseOptionalProductionYear(value: unknown): {
+  value: number | null;
+  error: string | null;
+} {
+  if (value === null || value === undefined || String(value).trim() === "") {
+    return { value: null, error: null };
+  }
+  const raw = String(value).trim();
+  if (!/^\d{4}$/.test(raw)) {
+    return { value: null, error: "Tahun produksi harus berupa 4 digit angka." };
+  }
+  const year = Number(raw);
+  return year >= 1990 && year <= 2100
+    ? { value: year, error: null }
+    : { value: null, error: "Tahun produksi harus di antara 1990 sampai 2100." };
+}
+
+export function parseVehicleGalleryUrls(value: unknown): {
+  value: string[];
+  error: string | null;
+} {
+  if (value === null || value === undefined) return { value: [], error: null };
+  if (!Array.isArray(value)) return { value: [], error: "Daftar foto kendaraan tidak valid." };
+  if (value.length > 15) return { value: [], error: "Maksimal 15 foto per kendaraan." };
+  const urls: string[] = [];
+  for (const item of value) {
+    const result = optionalMediaUrl(item);
+    if (result.error) return { value: [], error: result.error };
+    if (result.value && !isDirectMediaUrl(result.value, "image")) {
+      return { value: [], error: "Setiap foto harus mengarah langsung ke file JPG, PNG, atau WebP." };
+    }
+    if (result.value && !urls.includes(result.value)) urls.push(result.value);
+  }
+  return { value: urls, error: null };
+}
+
+export function parseVehicleVariants(value: unknown): {
+  value: { name: string; priceIdr: number | null; priceLabel: string | null }[];
+  error: string | null;
+} {
+  if (value === null || value === undefined) return { value: [], error: null };
+  if (!Array.isArray(value) || value.length > 30) {
+    return { value: [], error: "Daftar varian kendaraan tidak valid (maksimal 30)." };
+  }
+  const result: { name: string; priceIdr: number | null; priceLabel: string | null }[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const name = cleanText(row.name, 120);
+    const price = parseOptionalPriceIdr(row.priceIdr);
+    if (price.error) return { value: [], error: "Harga varian tidak valid." };
+    const priceLabel = optionalText(row.priceLabel, 80);
+    if (!name && price.value === null && !priceLabel) continue;
+    if (!name) return { value: [], error: "Nama varian wajib diisi." };
+    result.push({ name, priceIdr: price.value, priceLabel });
+  }
+  return { value: result, error: null };
+}
+
+export function parseVehicleVideos(value: unknown): {
+  value: { url: string; title: string | null; mimeType: string | null }[];
+  error: string | null;
+} {
+  if (value === null || value === undefined) return { value: [], error: null };
+  if (!Array.isArray(value) || value.length > 6) {
+    return { value: [], error: "Daftar video tidak valid (maksimal 6 video)." };
+  }
+  const result: { url: string; title: string | null; mimeType: string | null }[] = [];
+  const seen = new Set<string>();
+  const allowedTypes = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const media = optionalMediaUrl(row.url);
+    if (media.error) return { value: [], error: media.error };
+    if (!media.value || seen.has(media.value)) continue;
+    if (!isDirectMediaUrl(media.value, "video")) {
+      return { value: [], error: "Setiap video harus mengarah langsung ke file MP4, WebM, atau MOV." };
+    }
+    seen.add(media.value);
+    const mime = typeof row.mimeType === "string" ? row.mimeType.trim().toLowerCase() : "";
+    result.push({
+      url: media.value,
+      title: optionalText(row.title, 120),
+      mimeType: allowedTypes.has(mime) ? mime : null,
+    });
+  }
+  return { value: result, error: null };
+}
+
+export function getVehicleImages(vehicle: {
+  imageUrl?: string | null;
+  galleryImages?: string[] | null;
+}): string[] {
+  const urls = Array.isArray(vehicle.galleryImages)
+    ? vehicle.galleryImages.filter((url) => typeof url === "string" && isSafeMediaUrl(url))
+    : [];
+  if (vehicle.imageUrl && isSafeMediaUrl(vehicle.imageUrl)) urls.unshift(vehicle.imageUrl);
+  return [...new Set(urls)];
+}
+
+export function getStartingOtrPrice(vehicle: {
+  priceFromIdr?: number | null;
+  priceLabel?: string | null;
+  variants?: { priceIdr?: number | null }[] | null;
+}): { formatted: string; isStartingFrom: boolean; numericValue: number | null } {
+  const direct = vehicle.priceFromIdr;
+  if (typeof direct === "number" && Number.isSafeInteger(direct) && direct > 0) {
+    return { formatted: formatRupiahWithWords(direct), isStartingFrom: true, numericValue: direct };
+  }
+  const prices = Array.isArray(vehicle.variants)
+    ? vehicle.variants.map((item) => item.priceIdr).filter(
+        (price): price is number => typeof price === "number" && Number.isSafeInteger(price) && price > 0,
+      )
+    : [];
+  if (prices.length) {
+    const min = Math.min(...prices);
+    return { formatted: formatRupiahWithWords(min), isStartingFrom: true, numericValue: min };
+  }
+  const label = formatPriceLabel(vehicle.priceLabel);
+  return { formatted: label, isStartingFrom: false, numericValue: null };
+}
+
+export function splitMultilineList(value: string | null | undefined): string[] {
+  return value
+    ? value.split(/\r?\n|;/).map((part) => part.replace(/^\s*[-•*]\s+/, "").trim()).filter(Boolean)
+    : [];
+}
+
+export function detectVideoMime(
+  bytes: Uint8Array
+): "video/mp4" | "video/webm" | "video/quicktime" | null {
+  if (bytes.length < 12) return null;
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
+    return "video/webm";
+  }
+  if (String.fromCharCode(...bytes.slice(4, 8)) === "ftyp") {
+    return String.fromCharCode(...bytes.slice(8, 12)) === "qt  " ? "video/quicktime" : "video/mp4";
+  }
+  return null;
 }

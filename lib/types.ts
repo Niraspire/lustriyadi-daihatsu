@@ -28,10 +28,48 @@ export interface VehicleItem {
   priceLabel: string | null;
   priceFromIdr?: number | null;
   imageUrl: string | null;
+  galleryImages?: string[];
+  videos?: VehicleVideoItem[];
+  productionYear?: number | null;
+  engineCapacity?: string | null;
+  engineSpec?: string | null;
+  fuelType?: string | null;
+  transmission?: string | null;
+  seatingCapacity?: string | null;
+  dimensions?: string | null;
+  exteriorFeatures?: string | null;
+  interiorFeatures?: string | null;
+  safetyFeatures?: string | null;
+  availableColors?: string | null;
+  variants?: VehicleVariantItem[];
   soldCount: number;
   isPublished: boolean;
   isPinned: boolean;
   sortOrder: number;
+  updatedAt: string;
+}
+
+export interface VehicleVariantItem {
+  name: string;
+  priceIdr?: number | null;
+  priceLabel?: string | null;
+}
+
+export interface VehicleVideoItem {
+  url: string;
+  title?: string | null;
+  mimeType?: string | null;
+}
+
+export interface AdminUserItem {
+  id: string;
+  username: string;
+  role: "admin" | "superadmin";
+  isActive: boolean;
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -137,3 +175,6 @@ export const EMPTY_SETTINGS: SiteSettings = {
 export const MAX_PINNED_VEHICLES = 5;
 export const MAX_VEHICLES = 5;
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+export const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const MAX_VEHICLE_IMAGES = 15;
+export const MAX_VEHICLE_VIDEOS = 6;

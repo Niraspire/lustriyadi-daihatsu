@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ArrowRightIcon, CarIcon, ChatIcon, CloseIcon } from "@/components/icons";
+import { VehicleDetailModal } from "@/components/public/VehicleDetailModal";
+import { VehicleImageSlider } from "@/components/public/VehicleImageSlider";
 import { LanguageProvider, useLang } from "@/components/public/LanguageContext";
 import type { SiteSettings, VehicleItem } from "@/lib/types";
-import { buildWhatsappUrl } from "@/lib/validation";
+import {
+  buildWhatsappUrl,
+  getStartingOtrPrice,
+  getVehicleImages,
+} from "@/lib/validation";
 
 interface CatalogClientProps {
   configured: boolean;
@@ -18,6 +24,8 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
   const { lang, setLang, t } = useLang();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedVehicle, setSelectedVehicle] = useState<VehicleItem | null>(null);
+  const closeVehicleDetail = useCallback(() => setSelectedVehicle(null), []);
 
   const brandName = settings.salesName || "Daihatsu Purwokerto";
   const mainWaUrl = buildWhatsappUrl(
@@ -253,6 +261,7 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filtered.map((vehicle) => {
+              const displayPrice = getStartingOtrPrice(vehicle).formatted || t.askPrice;
               const waUrl = buildWhatsappUrl(
                 settings.whatsappNumber,
                 `Halo, saya tertarik dengan unit ${vehicle.name}${vehicle.variant ? ` (${vehicle.variant})` : ""}. Mohon informasi lebih lanjut.`
@@ -262,26 +271,19 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
                   key={vehicle.id}
                   className="group flex h-full flex-col overflow-hidden rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest transition-shadow duration-300 hover:shadow-[0_24px_48px_-32px_rgba(0,0,0,0.35)]"
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-light-surface-container-low">
-                    {vehicle.imageUrl ? (
-                      <img
-                        src={vehicle.imageUrl}
-                        alt={vehicle.name}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-dark-surface">
-                        <CarIcon className="h-10 w-10 text-zinc-500" />
-                      </div>
-                    )}
-                    {vehicle.category ? (
-                      <span className="absolute left-4 top-4 inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-900 backdrop-blur-sm">
-                        {vehicle.category}
-                      </span>
-                    ) : null}
-                  </div>
+                  <VehicleImageSlider
+                    vehicleName={vehicle.name}
+                    images={getVehicleImages(vehicle)}
+                    videoCount={vehicle.videos?.length ?? 0}
+                    onOpenDetail={() => setSelectedVehicle(vehicle)}
+                    badges={
+                      vehicle.category ? (
+                        <span className="absolute left-4 top-4 inline-flex items-center rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-900 backdrop-blur-sm">
+                          {vehicle.category}
+                        </span>
+                      ) : null
+                    }
+                  />
 
                   <div className="flex flex-1 flex-col gap-3 p-5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -289,7 +291,7 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
                         {vehicle.name}
                       </h2>
                       <span className="shrink-0 font-mono text-[13px] font-medium tabular-nums text-light-primary">
-                        {vehicle.priceLabel || t.askPrice}
+                        {displayPrice}
                       </span>
                     </div>
 
@@ -303,7 +305,15 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
                       <span className="text-[12px] text-light-on-surface-variant">
                         {vehicle.variant || t.catalogVariantFallback}
                       </span>
-                      {waUrl ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVehicle(vehicle)}
+                          className="rounded-full border border-light-outline-variant px-3 py-2 text-[12px] font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                        >
+                          Detail
+                        </button>
+                        {waUrl ? (
                         <a
                           href={waUrl}
                           target="_blank"
@@ -313,7 +323,8 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
                           <ChatIcon className="h-4 w-4" />
                           <span>{t.askUnit}</span>
                         </a>
-                      ) : null}
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -332,6 +343,12 @@ function CatalogInner({ configured, error, settings, vehicles }: CatalogClientPr
           </Link>
         </div>
       </main>
+      <VehicleDetailModal
+        key={selectedVehicle?.id ?? "closed"}
+        vehicle={selectedVehicle}
+        whatsappNumber={settings.whatsappNumber}
+        onClose={closeVehicleDetail}
+      />
     </div>
   );
 }

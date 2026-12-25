@@ -1,12 +1,14 @@
 import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getAuthenticatedAdmin } from "@/lib/auth-guard";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
 import { STATIC_SITE_SETTINGS } from "@/lib/site-config";
 import {
   type GalleryItem,
   type HeroSlideItem,
   type MonthlySaleItem,
+  type AdminUserItem,
   type PromotionItem,
   type SuggestionItem,
   type TestimonialItem,
@@ -16,6 +18,8 @@ import {
 import {
   getJakartaDateString,
   getPromotionStatus,
+  parseVehicleVariants,
+  parseVehicleVideos,
   type SuggestionStatus,
 } from "@/lib/validation";
 
@@ -38,7 +42,18 @@ function toIsoString(value: DateValue): string {
   return String(value);
 }
 
+function parseJsonArray(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 function mapVehicle(row: Record<string, unknown>): VehicleItem {
+  const variants = parseVehicleVariants(parseJsonArray(row.variants_json)).value;
+  const videos = parseVehicleVideos(parseJsonArray(row.videos_json)).value;
   return {
     id: String(row.id),
     name: String(row.name),
@@ -51,6 +66,22 @@ function mapVehicle(row: Record<string, unknown>): VehicleItem {
         ? Number(row.price_from_idr)
         : null,
     imageUrl: (row.image_url as string | null) ?? null,
+    galleryImages: Array.isArray(row.gallery_images)
+      ? row.gallery_images.filter((url): url is string => typeof url === "string")
+      : [],
+    videos,
+    productionYear: row.production_year == null ? null : Number(row.production_year),
+    engineCapacity: (row.engine_capacity as string | null) ?? null,
+    engineSpec: (row.engine_spec as string | null) ?? null,
+    fuelType: (row.fuel_type as string | null) ?? null,
+    transmission: (row.transmission as string | null) ?? null,
+    seatingCapacity: (row.seating_capacity as string | null) ?? null,
+    dimensions: (row.dimensions as string | null) ?? null,
+    exteriorFeatures: (row.exterior_features as string | null) ?? null,
+    interiorFeatures: (row.interior_features as string | null) ?? null,
+    safetyFeatures: (row.safety_features as string | null) ?? null,
+    availableColors: (row.available_colors as string | null) ?? null,
+    variants,
     soldCount: Number(row.sold_count ?? 0),
     isPublished: Boolean(row.is_published),
     isPinned: Boolean(row.is_pinned),
@@ -222,6 +253,10 @@ export async function getPublicSiteData() {
         ? sql`
             SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
                    vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                   v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+                   v.transmission, v.seating_capacity, v.dimensions,
+                   v.exterior_features, v.interior_features, v.safety_features,
+                   v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                    vs.is_published, v.is_pinned, vs.sort_order, v.updated_at
             FROM vehicle_sales_summary vs
             JOIN vehicles v ON v.id = vs.id
@@ -232,6 +267,10 @@ export async function getPublicSiteData() {
         : sql`
             SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
                    vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                   v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+                   v.transmission, v.seating_capacity, v.dimensions,
+                   v.exterior_features, v.interior_features, v.safety_features,
+                   v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                    vs.is_published, FALSE AS is_pinned, vs.sort_order, v.updated_at
             FROM vehicle_sales_summary vs
             JOIN vehicles v ON v.id = vs.id
@@ -351,6 +390,10 @@ export async function getPublishedCatalogVehicles(): Promise<{
       ? await sql`
           SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
                  vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                 v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+                 v.transmission, v.seating_capacity, v.dimensions,
+                 v.exterior_features, v.interior_features, v.safety_features,
+                 v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                  vs.is_published, v.is_pinned, vs.sort_order, v.updated_at
           FROM vehicle_sales_summary vs
           JOIN vehicles v ON v.id = vs.id
@@ -360,6 +403,10 @@ export async function getPublishedCatalogVehicles(): Promise<{
       : await sql`
           SELECT vs.id, vs.name, v.description, vs.category, vs.variant,
                  vs.price_label, v.price_from_idr, vs.image_url, vs.sold_count,
+                 v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+                 v.transmission, v.seating_capacity, v.dimensions,
+                 v.exterior_features, v.interior_features, v.safety_features,
+                 v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                  vs.is_published, FALSE AS is_pinned, vs.sort_order, v.updated_at
           FROM vehicle_sales_summary vs
           JOIN vehicles v ON v.id = vs.id
@@ -383,6 +430,10 @@ export async function getAdminVehicles(): Promise<VehicleItem[]> {
     ? await sql`
         SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
                v.price_from_idr, v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
+               v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+               v.transmission, v.seating_capacity, v.dimensions,
+               v.exterior_features, v.interior_features, v.safety_features,
+               v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                v.is_published, v.is_pinned, v.sort_order, v.updated_at
         FROM vehicles v
         LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
@@ -391,12 +442,44 @@ export async function getAdminVehicles(): Promise<VehicleItem[]> {
     : await sql`
         SELECT v.id, v.name, v.category, v.variant, v.description, v.price_label,
                v.price_from_idr, v.image_url, COALESCE(vs.sold_count, 0)::bigint AS sold_count,
+               v.production_year, v.engine_capacity, v.engine_spec, v.fuel_type,
+               v.transmission, v.seating_capacity, v.dimensions,
+               v.exterior_features, v.interior_features, v.safety_features,
+               v.available_colors, v.variants_json, v.gallery_images, v.videos_json,
                v.is_published, FALSE AS is_pinned, v.sort_order, v.updated_at
         FROM vehicles v
         LEFT JOIN vehicle_sales_summary vs ON vs.id = v.id
         ORDER BY v.sort_order ASC, v.created_at ASC
       `;
   return rows.map((r) => mapVehicle(r as Record<string, unknown>));
+}
+
+export async function getAdminUsers(): Promise<AdminUserItem[]> {
+  const currentAdmin = await getAuthenticatedAdmin();
+  if (!currentAdmin || currentAdmin.role !== "superadmin") {
+    throw new Error("Hanya Super Admin yang dapat melihat daftar akun admin.");
+  }
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, username, role, is_active, failed_login_attempts, locked_until,
+           last_login_at, created_at, updated_at
+    FROM admin_users
+    ORDER BY username ASC
+  `;
+  return rows.map((row) => {
+    const admin = row as Record<string, unknown>;
+    return {
+      id: String(admin.id),
+      username: String(admin.username),
+      role: admin.role === "superadmin" ? "superadmin" : "admin",
+      isActive: Boolean(admin.is_active),
+      failedLoginAttempts: Number(admin.failed_login_attempts ?? 0),
+      lockedUntil: admin.locked_until ? toIsoString(admin.locked_until as DateValue) : null,
+      lastLoginAt: admin.last_login_at ? toIsoString(admin.last_login_at as DateValue) : null,
+      createdAt: toIsoString(admin.created_at as DateValue),
+      updatedAt: toIsoString(admin.updated_at as DateValue),
+    };
+  });
 }
 
 export async function getAdminPromotions(): Promise<PromotionItem[]> {

@@ -21,7 +21,11 @@ import type {
   VehicleItem,
   VisitStats,
 } from "@/lib/types";
-import { formatIndonesianDate, formatMonthLabel } from "@/lib/validation";
+import {
+  formatIndonesianDate,
+  formatMonthLabel,
+  getStartingOtrPrice,
+} from "@/lib/validation";
 
 interface OverviewClientProps {
   username: string;
@@ -585,6 +589,9 @@ export function OverviewClient({
                       <img
                         src={v.imageUrl}
                         alt={v.name}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
                         className="w-14 h-10 object-cover rounded border border-light-outline-variant shrink-0"
                       />
                     ) : (
@@ -602,7 +609,7 @@ export function OverviewClient({
                     </div>
                   </div>
                   <span className="font-mono text-[13px] text-light-on-surface tabular-nums shrink-0">
-                    {v.priceLabel || "-"}
+                    {getStartingOtrPrice(v).formatted || "-"}
                   </span>
                 </div>
               ))}

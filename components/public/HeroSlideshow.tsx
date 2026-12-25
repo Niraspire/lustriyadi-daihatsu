@@ -48,6 +48,7 @@ export function HeroSlideshow({
   const { lang, t } = useLang();
   const [activeIndex, setActiveIndex] = useState(0);
   const [interactionPaused, setInteractionPaused] = useState(false);
+  const [failedSlideIds, setFailedSlideIds] = useState<Set<string>>(() => new Set());
   // Media queries and mount state come from external stores so SSR and the
   // hydration render match (server snapshot = static, no parallax).
   const prefersReduced = useSyncExternalStore(
@@ -131,6 +132,16 @@ export function HeroSlideshow({
           {effectiveSlides.length > 0 ? (
             effectiveSlides.map((slide, idx) => {
               const isActive = idx === safeIndex;
+              if (failedSlideIds.has(slide.id)) {
+                return (
+                  <div
+                    key={slide.id}
+                    className={`absolute inset-0 bg-dark-surface transition-opacity duration-700 ease-out ${
+                      isActive ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                );
+              }
 
               if (slide.mediaType === "video") {
                 return (
@@ -152,6 +163,9 @@ export function HeroSlideshow({
                         slide.caption ??
                         `${t.heroSlideWord} ${idx + 1}`
                       }
+                      onError={() =>
+                        setFailedSlideIds((previous) => new Set(previous).add(slide.id))
+                      }
                       className="h-full w-full object-cover"
                     />
                   </div>
@@ -166,7 +180,11 @@ export function HeroSlideshow({
                   loading={idx === 0 ? "eager" : "lazy"}
                   fetchPriority={idx === 0 ? "high" : "auto"}
                   decoding="async"
+                  referrerPolicy="no-referrer"
                   draggable={false}
+                  onError={() =>
+                    setFailedSlideIds((previous) => new Set(previous).add(slide.id))
+                  }
                   aria-hidden={!isActive}
                   className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ease-out ${
                     isActive ? "opacity-100" : "opacity-0"

@@ -1,14 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import {
+  discardUnreferencedMediaAction,
   deleteVehicleAction,
   saveVehicleAction,
   toggleVehiclePinAction,
 } from "@/app/admin/actions";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
-import { ImageUploadField } from "@/components/admin/ImageUploadField";
+import { VehicleMediaFields } from "@/components/admin/VehicleMediaFields";
 import {
   CarIcon,
   CloseIcon,
@@ -18,7 +19,18 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/icons";
-import { MAX_PINNED_VEHICLES, type VehicleItem } from "@/lib/types";
+import {
+  MAX_PINNED_VEHICLES,
+  type VehicleItem,
+  type VehicleVideoItem,
+} from "@/lib/types";
+import {
+  formatIndonesianPriceInput,
+  formatRupiahWithWords,
+  getStartingOtrPrice,
+  getVehicleImages,
+  parseOptionalPriceIdr,
+} from "@/lib/validation";
 
 const CATEGORIES = [
   "Compact SUV",
@@ -29,6 +41,35 @@ const CATEGORIES = [
   "Niaga / Pick Up",
 ];
 
+const SPECIFICATION_FIELDS = [
+  { key: "engineCapacity", label: "Kapasitas Mesin", maxLength: 80 },
+  { key: "engineSpec", label: "Spesifikasi Mesin", maxLength: 500 },
+  { key: "fuelType", label: "Jenis Bahan Bakar", maxLength: 60 },
+  { key: "transmission", label: "Transmisi", maxLength: 120 },
+  { key: "seatingCapacity", label: "Kapasitas Penumpang", maxLength: 60 },
+  { key: "dimensions", label: "Dimensi Kendaraan", maxLength: 200 },
+  { key: "exteriorFeatures", label: "Fitur Eksterior", maxLength: 1000 },
+  { key: "interiorFeatures", label: "Fitur Interior", maxLength: 1000 },
+  { key: "safetyFeatures", label: "Fitur Keselamatan", maxLength: 1000 },
+  { key: "availableColors", label: "Pilihan Warna", maxLength: 500 },
+] as const satisfies readonly {
+  key: keyof Pick<
+    VehicleFormState,
+    | "engineCapacity"
+    | "engineSpec"
+    | "fuelType"
+    | "transmission"
+    | "seatingCapacity"
+    | "dimensions"
+    | "exteriorFeatures"
+    | "interiorFeatures"
+    | "safetyFeatures"
+    | "availableColors"
+  >;
+  label: string;
+  maxLength: number;
+}[];
+
 interface VehicleFormState {
   id: string | null;
   name: string;
@@ -36,7 +77,22 @@ interface VehicleFormState {
   variant: string;
   description: string;
   priceLabel: string;
+  priceFromIdr: string;
   imageUrl: string | null;
+  galleryImages: string[];
+  videos: VehicleVideoItem[];
+  productionYear: string;
+  engineCapacity: string;
+  engineSpec: string;
+  fuelType: string;
+  transmission: string;
+  seatingCapacity: string;
+  dimensions: string;
+  exteriorFeatures: string;
+  interiorFeatures: string;
+  safetyFeatures: string;
+  availableColors: string;
+  variants: { name: string; priceIdr: string; priceLabel: string }[];
   sortOrder: string;
   isPublished: boolean;
   isPinned: boolean;
@@ -49,7 +105,22 @@ const EMPTY_FORM: VehicleFormState = {
   variant: "",
   description: "",
   priceLabel: "",
+  priceFromIdr: "",
   imageUrl: null,
+  galleryImages: [],
+  videos: [],
+  productionYear: "",
+  engineCapacity: "",
+  engineSpec: "",
+  fuelType: "",
+  transmission: "",
+  seatingCapacity: "",
+  dimensions: "",
+  exteriorFeatures: "",
+  interiorFeatures: "",
+  safetyFeatures: "",
+  availableColors: "",
+  variants: [],
   sortOrder: "0",
   isPublished: false,
   isPinned: false,
@@ -64,8 +135,13 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
   const [deleteTarget, setDeleteTarget] = useState<VehicleItem | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const handleMediaUploadingChange = useCallback((uploading: boolean) => {
+    setMediaUploading(uploading);
+  }, []);
 
   const pinnedCount = vehicles.filter((v) => v.isPinned).length;
+  const parsedPricePreview = parseOptionalPriceIdr(form.priceFromIdr);
   const filteredVehicles = vehicles.filter((v) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -87,6 +163,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
   }
 
   function openEdit(v: VehicleItem) {
+    const galleryImages = getVehicleImages(v);
     setForm({
       id: v.id,
       name: v.name,
@@ -94,7 +171,28 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       variant: v.variant ?? "",
       description: v.description ?? "",
       priceLabel: v.priceLabel ?? "",
-      imageUrl: v.imageUrl,
+      priceFromIdr: v.priceFromIdr ? formatIndonesianPriceInput(v.priceFromIdr) : "",
+      imageUrl: galleryImages[0] ?? v.imageUrl,
+      galleryImages,
+      videos: Array.isArray(v.videos) ? v.videos : [],
+      productionYear: v.productionYear ? String(v.productionYear) : "",
+      engineCapacity: v.engineCapacity ?? "",
+      engineSpec: v.engineSpec ?? "",
+      fuelType: v.fuelType ?? "",
+      transmission: v.transmission ?? "",
+      seatingCapacity: v.seatingCapacity ?? "",
+      dimensions: v.dimensions ?? "",
+      exteriorFeatures: v.exteriorFeatures ?? "",
+      interiorFeatures: v.interiorFeatures ?? "",
+      safetyFeatures: v.safetyFeatures ?? "",
+      availableColors: v.availableColors ?? "",
+      variants: Array.isArray(v.variants)
+        ? v.variants.map((item) => ({
+            name: item.name,
+            priceIdr: item.priceIdr ? formatIndonesianPriceInput(item.priceIdr) : "",
+            priceLabel: item.priceLabel ?? "",
+          }))
+        : [],
       sortOrder: String(v.sortOrder),
       isPublished: v.isPublished,
       isPinned: v.isPinned,
@@ -102,8 +200,21 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
     setModalOpen(true);
   }
 
+  function closeForm() {
+    const uploadedUrls = Array.from(
+      new Set([...form.galleryImages, ...form.videos.map((video) => video.url)])
+    );
+    setModalOpen(false);
+    if (uploadedUrls.length === 0) return;
+    startTransition(async () => {
+      const result = await discardUnreferencedMediaAction(uploadedUrls);
+      if (!result.ok) showFeedback(false, result.message);
+    });
+  }
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (mediaUploading) return;
     startTransition(async () => {
       const res = await saveVehicleAction({
         id: form.id,
@@ -112,7 +223,22 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
         variant: form.variant,
         description: form.description,
         priceLabel: form.priceLabel,
-        imageUrl: form.imageUrl,
+        priceFromIdr: form.priceFromIdr || null,
+        productionYear: form.productionYear || null,
+        engineCapacity: form.engineCapacity,
+        engineSpec: form.engineSpec,
+        fuelType: form.fuelType,
+        transmission: form.transmission,
+        seatingCapacity: form.seatingCapacity,
+        dimensions: form.dimensions,
+        exteriorFeatures: form.exteriorFeatures,
+        interiorFeatures: form.interiorFeatures,
+        safetyFeatures: form.safetyFeatures,
+        availableColors: form.availableColors,
+        variants: form.variants,
+        imageUrl: form.galleryImages[0] ?? form.imageUrl,
+        galleryImages: form.galleryImages,
+        videos: form.videos,
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
         isPinned: form.isPinned,
@@ -271,7 +397,9 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-light-on-surface-variant">
                     <span>{v.category || "-"}</span>
-                    <span className="font-mono tabular-nums">{v.priceLabel || "Tanpa harga"}</span>
+                    <span className="font-mono tabular-nums">
+                      {getStartingOtrPrice(v).formatted || "Tanpa harga"}
+                    </span>
                     <span className="tabular-nums">Urutan: {v.sortOrder}</span>
                     <span className="tabular-nums">Terjual: {v.soldCount}</span>
                   </div>
@@ -345,7 +473,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                     {v.name}
                   </h3>
                   <span className="font-mono text-[13px] text-light-primary tabular-nums">
-                    {v.priceLabel || "Tanpa harga"}
+                    {getStartingOtrPrice(v).formatted || "Tanpa harga"}
                   </span>
                 </div>
               </div>
@@ -390,12 +518,12 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
           aria-modal="true"
           aria-labelledby="vehicle-modal-title"
           className="fixed inset-0 z-50 bg-dark-surface/60 flex items-center justify-center p-4"
-          onClick={() => setModalOpen(false)}
+          onClick={closeForm}
         >
           <form
             onSubmit={handleSave}
             onClick={(e) => e.stopPropagation()}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4"
           >
             <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
               <h2
@@ -407,7 +535,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
               <button
                 type="button"
                 aria-label="Tutup form kendaraan"
-                onClick={() => setModalOpen(false)}
+                onClick={closeForm}
                 className="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"
               >
                 <CloseIcon />
@@ -450,7 +578,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor="car-price" className="text-[12px] font-semibold text-light-on-surface">
-                  Harga OTR (opsional)
+                  Label harga / wilayah (opsional)
                 </label>
                 <input
                   id="car-price"
@@ -458,8 +586,50 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                   maxLength={120}
                   value={form.priceLabel}
                   onChange={(e) => setForm((f) => ({ ...f, priceLabel: e.target.value }))}
-                  placeholder="Kosongkan jika belum ada"
+                  placeholder="Contoh: OTR Jateng & DIY"
                   className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-[13px]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="car-price-idr" className="text-[12px] font-semibold text-light-on-surface">
+                  Harga OTR numerik (opsional)
+                </label>
+                <input
+                  id="car-price-idr"
+                  type="text"
+                  inputMode="numeric"
+                  value={form.priceFromIdr}
+                  onChange={(e) => setForm((f) => ({
+                    ...f,
+                    priceFromIdr: formatIndonesianPriceInput(e.target.value),
+                  }))}
+                  placeholder="Contoh: 164.400.000"
+                  className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-[13px] tabular-nums"
+                />
+                {parsedPricePreview.error ? (
+                  <span className="text-[11px] text-light-error">{parsedPricePreview.error}</span>
+                ) : parsedPricePreview.value ? (
+                  <span className="text-[11px] text-light-primary">
+                    Tampilan: {formatRupiahWithWords(parsedPricePreview.value)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="car-year" className="text-[12px] font-semibold text-light-on-surface">
+                  Tahun produksi (1990–2100)
+                </label>
+                <input
+                  id="car-year"
+                  type="number"
+                  min={1990}
+                  max={2100}
+                  value={form.productionYear}
+                  onChange={(e) => setForm((f) => ({ ...f, productionYear: e.target.value }))}
+                  placeholder="2026"
+                  className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-[13px] tabular-nums"
                 />
               </div>
             </div>
@@ -491,6 +661,115 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                 className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
               />
             </div>
+
+            <section className="flex flex-col gap-3 border-t border-light-outline-variant pt-4">
+              <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-light-on-surface-variant">
+                Spesifikasi kendaraan (opsional)
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {SPECIFICATION_FIELDS.map(({ key, label, maxLength }) => (
+                  <label key={key} className="flex flex-col gap-1">
+                    <span className="text-[12px] font-semibold text-light-on-surface">{label}</span>
+                    {["engineSpec", "exteriorFeatures", "interiorFeatures", "safetyFeatures", "availableColors"].includes(key) ? (
+                      <textarea
+                        rows={2}
+                        maxLength={maxLength}
+                        value={form[key]}
+                        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                        className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-[13px]"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        maxLength={maxLength}
+                        value={form[key]}
+                        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                        className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-[13px]"
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-3 border-t border-light-outline-variant pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-light-on-surface-variant">
+                  Tipe &amp; varian kendaraan
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({
+                    ...f,
+                    variants: [...f.variants, { name: "", priceIdr: "", priceLabel: "" }],
+                  }))}
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-1.5 text-[12px] font-semibold"
+                >
+                  Tambah varian
+                </button>
+              </div>
+              {form.variants.length === 0 ? (
+                <p className="text-[12px] text-light-on-surface-variant">
+                  Kosongkan bila detail varian belum tersedia.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {form.variants.map((variant, index) => (
+                    <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={variant.name}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          variants: f.variants.map((row, i) => i === index ? { ...row, name: e.target.value } : row),
+                        }))}
+                        placeholder="Nama varian"
+                        aria-label={`Nama varian ${index + 1}`}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 text-[13px] sm:col-span-4"
+                      />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={variant.priceIdr}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          variants: f.variants.map((row, i) => i === index
+                            ? { ...row, priceIdr: formatIndonesianPriceInput(e.target.value) }
+                            : row),
+                        }))}
+                        placeholder="Harga, mis. 164.400.000"
+                        aria-label={`Harga varian ${index + 1}`}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-[13px] sm:col-span-4"
+                      />
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={variant.priceLabel}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          variants: f.variants.map((row, i) => i === index ? { ...row, priceLabel: e.target.value } : row),
+                        }))}
+                        placeholder="Label harga (opsional)"
+                        aria-label={`Label harga varian ${index + 1}`}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 text-[13px] sm:col-span-3"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({
+                          ...f,
+                          variants: f.variants.filter((_, i) => i !== index),
+                        }))}
+                        aria-label={`Hapus varian ${index + 1}`}
+                        className="rounded border border-light-outline-variant px-2 py-2 text-[12px] font-semibold text-light-error sm:col-span-1"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1">
@@ -540,28 +819,32 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                 : ""}
             </p>
 
-            <ImageUploadField
-              id="car-photo-upload"
-              label="Foto kendaraan"
-              folder="vehicles"
-              value={form.imageUrl}
-              onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+            <VehicleMediaFields
+              galleryImages={form.galleryImages}
+              onChangeGalleryImages={(galleryImages) => setForm((f) => ({
+                ...f,
+                galleryImages,
+                imageUrl: galleryImages[0] ?? null,
+              }))}
+              videos={form.videos}
+              onChangeVideos={(videos) => setForm((f) => ({ ...f, videos }))}
+              onUploadingChange={handleMediaUploadingChange}
             />
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeForm}
                 className="px-4 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-[14px] font-semibold"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                disabled={pending}
+                disabled={pending || mediaUploading}
                 className="px-5 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold disabled:opacity-60"
               >
-                {pending ? "Menyimpan..." : "Simpan kendaraan"}
+                {mediaUploading ? "Menunggu upload selesai..." : pending ? "Menyimpan..." : "Simpan kendaraan"}
               </button>
             </div>
           </form>

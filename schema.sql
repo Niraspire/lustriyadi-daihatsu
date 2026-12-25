@@ -1,15 +1,17 @@
 -- Daihatsu Purwokerto — Neon PostgreSQL schema
--- Run once in Neon SQL Editor.
+-- Development baseline/reference only; production changes must use reviewed migrations.
 -- Never put plain-text passwords, hashes, or database connection strings in this file.
 
 BEGIN;
 
--- Single admin account. password_hash must contain a bcrypt hash (cost 12),
--- never a plain-text password. Provision the initial row separately.
+-- password_hash must contain a bcrypt hash (cost 12), never a plain-text password.
 CREATE TABLE IF NOT EXISTS admin_users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(50) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
+    display_name VARCHAR(120),
+    role VARCHAR(16) NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'superadmin')),
+    created_by UUID REFERENCES admin_users(id) ON DELETE SET NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
     locked_until TIMESTAMPTZ,
@@ -26,8 +28,23 @@ CREATE TABLE IF NOT EXISTS vehicles (
     variant VARCHAR(150),
     description TEXT,
     price_label VARCHAR(120),
+    price_from_idr BIGINT CHECK (price_from_idr IS NULL OR price_from_idr >= 0),
     image_url TEXT,
-    sold_count INTEGER NOT NULL DEFAULT 0 CHECK (sold_count >= 0),
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    production_year SMALLINT CHECK (production_year IS NULL OR production_year BETWEEN 1990 AND 2100),
+    engine_capacity VARCHAR(80),
+    engine_spec TEXT,
+    fuel_type VARCHAR(60),
+    transmission VARCHAR(120),
+    seating_capacity VARCHAR(60),
+    dimensions VARCHAR(200),
+    exterior_features TEXT,
+    interior_features TEXT,
+    safety_features TEXT,
+    available_colors TEXT,
+    variants_json JSONB CHECK (variants_json IS NULL OR jsonb_typeof(variants_json) = 'array'),
+    gallery_images TEXT[],
+    videos_json JSONB CHECK (videos_json IS NULL OR jsonb_typeof(videos_json) = 'array'),
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -43,6 +60,7 @@ CREATE TABLE IF NOT EXISTS promotions (
     ends_at DATE,
     service_area VARCHAR(180),
     terms TEXT,
+    applies_to_all_vehicles BOOLEAN NOT NULL DEFAULT TRUE,
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -50,6 +68,12 @@ CREATE TABLE IF NOT EXISTS promotions (
     CONSTRAINT promotion_date_range CHECK (
         starts_at IS NULL OR ends_at IS NULL OR ends_at >= starts_at
     )
+);
+
+CREATE TABLE IF NOT EXISTS promotion_vehicles (
+    promotion_id UUID NOT NULL REFERENCES promotions(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    PRIMARY KEY (promotion_id, vehicle_id)
 );
 
 CREATE TABLE IF NOT EXISTS gallery_items (
@@ -70,28 +94,6 @@ CREATE TABLE IF NOT EXISTS testimonials (
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Keep exactly one settings row, identified by id = 1.
-CREATE TABLE IF NOT EXISTS site_settings (
-    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    sales_name VARCHAR(120),
-    sales_bio TEXT,
-    sales_email VARCHAR(160),
-    profile_image_url TEXT,
-    hero_title VARCHAR(180),
-    hero_description TEXT,
-    hero_image_url TEXT,
-    logo_url TEXT,
-    whatsapp_number VARCHAR(32),
-    whatsapp_message TEXT,
-    service_area VARCHAR(180),
-    instagram_url TEXT,
-    facebook_url TEXT,
-    youtube_url TEXT,
-    tiktok_url TEXT,
-    units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -118,23 +120,69 @@ CREATE TABLE IF NOT EXISTS suggestions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Real daily visit counters (starts at 0, incremented by /api/visit).
-CREATE TABLE IF NOT EXISTS daily_visits (
-    visit_date DATE PRIMARY KEY,
-    visit_count INTEGER NOT NULL DEFAULT 0 CHECK (visit_count >= 0)
+-- Aggregate page views; the public endpoint records only the homepage path.
+CREATE TABLE IF NOT EXISTS daily_page_views (
+    visit_date DATE NOT NULL,
+    page_path TEXT NOT NULL,
+    page_views INTEGER NOT NULL DEFAULT 0 CHECK (page_views >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (visit_date, page_path)
 );
 
--- Admin-recorded monthly unit sales for overview bar/line charts (no fabricated numbers).
+-- Admin-recorded monthly sales by vehicle; sold counts are derived from this table.
 CREATE TABLE IF NOT EXISTS monthly_sales (
-    sale_month DATE PRIMARY KEY,
+    vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE RESTRICT,
+    sales_month DATE NOT NULL,
     units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0),
+    notes TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT monthly_sales_first_of_month CHECK (EXTRACT(DAY FROM sale_month) = 1)
+    PRIMARY KEY (vehicle_id, sales_month),
+    CONSTRAINT monthly_sales_first_of_month CHECK (EXTRACT(DAY FROM sales_month) = 1)
 );
+
+CREATE OR REPLACE VIEW vehicle_sales_summary AS
+SELECT
+    v.id,
+    v.name,
+    v.category,
+    v.variant,
+    v.price_label,
+    v.image_url,
+    COALESCE(SUM(ms.units_sold), 0)::BIGINT AS sold_count,
+    v.is_published,
+    v.sort_order,
+    v.created_at,
+    v.updated_at
+FROM vehicles v
+LEFT JOIN monthly_sales ms ON ms.vehicle_id = v.id
+GROUP BY v.id;
+
+CREATE OR REPLACE VIEW monthly_sales_summary AS
+SELECT sales_month, SUM(units_sold)::BIGINT AS units_sold
+FROM monthly_sales
+GROUP BY sales_month;
+
+CREATE OR REPLACE VIEW daily_page_views_summary AS
+SELECT visit_date, SUM(page_views)::BIGINT AS page_views
+FROM daily_page_views
+GROUP BY visit_date;
+
+CREATE OR REPLACE VIEW monthly_page_views_summary AS
+SELECT DATE_TRUNC('month', visit_date)::DATE AS visit_month,
+       SUM(page_views)::BIGINT AS page_views
+FROM daily_page_views
+GROUP BY DATE_TRUNC('month', visit_date)::DATE;
 
 -- Public page queries: filter published records and sort in display order.
 CREATE INDEX IF NOT EXISTS idx_vehicles_public_order
     ON vehicles (is_published, sort_order);
+
+CREATE INDEX IF NOT EXISTS idx_vehicles_pinned_order
+    ON vehicles (is_published, is_pinned, sort_order)
+    WHERE is_published = TRUE AND is_pinned = TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_monthly_sales_month
+    ON monthly_sales (sales_month DESC);
 
 CREATE INDEX IF NOT EXISTS idx_promotions_public_order
     ON promotions (is_published, sort_order);
@@ -154,25 +202,13 @@ CREATE INDEX IF NOT EXISTS idx_hero_slides_public_order
 CREATE INDEX IF NOT EXISTS idx_suggestions_status_created
     ON suggestions (status, created_at DESC);
 
--- Create the single settings row; fill its values through the admin dashboard.
-INSERT INTO site_settings (id)
-VALUES (1)
-ON CONFLICT (id) DO NOTHING;
-
 COMMIT;
 
 -- UPGRADE NOTE (if an earlier 6-table schema is already installed):
 -- Run the ALTER TABLE statements below once before using the new columns:
 -- ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS category VARCHAR(80);
--- ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS sold_count INTEGER NOT NULL DEFAULT 0 CHECK (sold_count >= 0);
 -- ALTER TABLE promotions ADD COLUMN IF NOT EXISTS service_area VARCHAR(180);
 -- ALTER TABLE promotions ADD COLUMN IF NOT EXISTS terms TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS sales_bio TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS sales_email VARCHAR(160);
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS profile_image_url TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS tiktok_url TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0);
-
 -- INITIAL ADMIN PROVISIONING (run separately after generating a password hash):
 -- 1. Generate a bcrypt hash locally with: npm run hash-password
 -- 2. Replace <BCRYPT_HASH> below with the generated hash; never put the plain password here.

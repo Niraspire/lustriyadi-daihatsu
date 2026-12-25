@@ -20,6 +20,49 @@ import {
   UploadIcon,
 } from "@/components/icons";
 import type { HeroSlideItem } from "@/lib/types";
+import { isDirectMediaUrl, isValidHttpsUrl } from "@/lib/validation";
+
+function HeroMediaThumbnail({
+  slide,
+  index,
+}: {
+  slide: HeroSlideItem;
+  index: number;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div
+        role="img"
+        aria-label={`Pratinjau slide ${index + 1} tidak tersedia`}
+        className="flex h-16 w-28 shrink-0 items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-low px-2 text-center text-[10px] text-light-on-surface-variant"
+      >
+        Pratinjau tidak tersedia
+      </div>
+    );
+  }
+
+  return slide.mediaType === "video" ? (
+    <video
+      src={slide.mediaUrl}
+      muted
+      preload="metadata"
+      onError={() => setFailed(true)}
+      className="h-16 w-28 shrink-0 rounded border border-light-outline-variant bg-light-surface-container-low object-cover"
+    />
+  ) : (
+    <img
+      src={slide.mediaUrl}
+      alt={slide.altText ?? slide.caption ?? `Slide ${index + 1}`}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-16 w-28 shrink-0 rounded border border-light-outline-variant bg-light-surface-container-low object-cover"
+    />
+  );
+}
 
 export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] }) {
   const router = useRouter();
@@ -30,6 +73,9 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkType, setLinkType] = useState<"image" | "video">("image");
+  const [linkPreviewStatus, setLinkPreviewStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [caption, setCaption] = useState("");
   const [altText, setAltText] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<HeroSlideItem | null>(null);
@@ -72,6 +118,18 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
     const mediaType = method === "file" ? "image" : linkType;
     if (!mediaUrl) {
       showFeedback(false, method === "file" ? "Unggah gambar terlebih dahulu." : "Masukkan URL HTTPS yang valid.");
+      return;
+    }
+    if (
+      method === "link" &&
+      (!isValidHttpsUrl(mediaUrl) ||
+        !isDirectMediaUrl(mediaUrl, linkType) ||
+        linkPreviewStatus !== "ready")
+    ) {
+      showFeedback(
+        false,
+        "URL harus berupa direct public media URL yang berhasil dimuat pada pratinjau."
+      );
       return;
     }
 
@@ -179,20 +237,7 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <GripIcon className="w-5 h-5 text-light-outline shrink-0 cursor-grab" />
-                {slide.mediaType === "video" ? (
-                  <video
-                    src={slide.mediaUrl}
-                    muted
-                    preload="metadata"
-                    className="w-28 h-16 object-cover rounded border border-light-outline-variant bg-light-surface-container-low shrink-0"
-                  />
-                ) : (
-                  <img
-                    src={slide.mediaUrl}
-                    alt={slide.altText ?? slide.caption ?? `Slide ${idx + 1}`}
-                    className="w-28 h-16 object-cover rounded border border-light-outline-variant bg-light-surface-container-low shrink-0"
-                  />
-                )}
+                <HeroMediaThumbnail slide={slide} index={idx} />
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant text-[11px] font-semibold">
@@ -340,7 +385,16 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
                   <select
                     id="hero-link-type"
                     value={linkType}
-                    onChange={(e) => setLinkType(e.target.value === "video" ? "video" : "image")}
+                    onChange={(e) => {
+                      const nextType = e.target.value === "video" ? "video" : "image";
+                      setLinkType(nextType);
+                      setLinkPreviewStatus(
+                        isValidHttpsUrl(linkUrl.trim()) &&
+                          isDirectMediaUrl(linkUrl.trim(), nextType)
+                          ? "loading"
+                          : "idle"
+                      );
+                    }}
                     className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
                   >
                     <option value="image">Gambar (HTTPS)</option>
@@ -356,10 +410,63 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
                     type="url"
                     placeholder="https://..."
                     value={linkUrl}
-                    onChange={(e) => setLinkUrl(e.target.value)}
+                    onChange={(e) => {
+                      const nextUrl = e.target.value;
+                      setLinkUrl(nextUrl);
+                      setLinkPreviewStatus(
+                        isValidHttpsUrl(nextUrl.trim()) &&
+                          isDirectMediaUrl(nextUrl.trim(), linkType)
+                          ? "loading"
+                          : "idle"
+                      );
+                    }}
                     className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
                   />
                 </div>
+                <p className="text-[11px] text-light-on-surface-variant">
+                  Gunakan URL HTTPS publik langsung ke file media, bukan halaman berbagi atau preview.
+                </p>
+                {isValidHttpsUrl(linkUrl.trim()) &&
+                isDirectMediaUrl(linkUrl.trim(), linkType) ? (
+                  <div className="overflow-hidden rounded border border-light-outline-variant bg-light-surface-container-low">
+                    {linkType === "image" ? (
+                      <img
+                        key={linkUrl}
+                        src={linkUrl}
+                        alt={altText || caption || "Pratinjau slide hero"}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onLoad={() => setLinkPreviewStatus("ready")}
+                        onError={() => setLinkPreviewStatus("error")}
+                        className="max-h-56 w-full object-contain"
+                      />
+                    ) : (
+                      <video
+                        key={linkUrl}
+                        src={linkUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onLoadedMetadata={() => setLinkPreviewStatus("ready")}
+                        onError={() => setLinkPreviewStatus("error")}
+                        className="max-h-56 w-full"
+                      >
+                        Browser Anda tidak mendukung pemutaran video.
+                      </video>
+                    )}
+                    {linkPreviewStatus === "loading" ? (
+                      <p role="status" className="px-3 py-2 text-[12px] text-light-on-surface-variant">
+                        Memuat pratinjau...
+                      </p>
+                    ) : null}
+                    {linkPreviewStatus === "error" ? (
+                      <p role="alert" className="px-3 py-2 text-[12px] text-light-error">
+                        Media tidak dapat dimuat. Pastikan URL dapat diakses publik dan mengarah langsung ke file.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             )}
 
@@ -402,7 +509,13 @@ export function HeroManager({ initialSlides }: { initialSlides: HeroSlideItem[] 
               </button>
               <button
                 type="button"
-                disabled={pending}
+                disabled={
+                  pending ||
+                  (method === "link" &&
+                    (!isValidHttpsUrl(linkUrl.trim()) ||
+                      !isDirectMediaUrl(linkUrl.trim(), linkType) ||
+                      linkPreviewStatus !== "ready"))
+                }
                 onClick={handleAddSlide}
                 className="px-5 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold disabled:opacity-60"
               >

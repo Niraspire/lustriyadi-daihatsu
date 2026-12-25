@@ -12,10 +12,17 @@ const ALLOWED_FOLDERS = new Set<UploadFolder>([
   "settings",
 ]);
 
-const EXT_MAP: Record<"image/jpeg" | "image/png" | "image/webp", string> = {
+export type ManagedImageMime = "image/jpeg" | "image/png" | "image/webp";
+export type ManagedVideoMime = "video/mp4" | "video/webm" | "video/quicktime";
+export type ManagedMediaMime = ManagedImageMime | ManagedVideoMime;
+
+const EXT_MAP: Record<ManagedMediaMime, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
 };
 
 export function isBlobConfigured(): boolean {
@@ -29,11 +36,20 @@ export function isAllowedFolder(value: string): value is UploadFolder {
 export async function uploadImageBlob(
   folder: UploadFolder,
   bytes: Uint8Array,
-  mimeType: "image/jpeg" | "image/png" | "image/webp"
+  mimeType: ManagedImageMime
+): Promise<string> {
+  return uploadMediaBlob(folder, bytes, mimeType);
+}
+
+export async function uploadMediaBlob(
+  folder: UploadFolder,
+  bytes: Uint8Array,
+  mimeType: ManagedMediaMime
 ): Promise<string> {
   if (!isBlobConfigured()) {
     throw new Error("BLOB_READ_WRITE_TOKEN belum dikonfigurasi.");
   }
+  if (!isAllowedFolder(folder)) throw new Error("Folder unggahan tidak diizinkan.");
 
   const ext = EXT_MAP[mimeType];
   const pathname = `${folder}/${crypto.randomUUID()}.${ext}`;
@@ -49,9 +65,11 @@ export async function deleteBlobIfManaged(url: string | null | undefined): Promi
   if (!isBlobConfigured() || !isBlobStorageUrl(url)) {
     return;
   }
+  const pathname = new URL(url).pathname;
+  if (!/^\/(vehicles|promotions|gallery|hero|settings)\/[a-zA-Z0-9._-]+$/.test(pathname)) return;
   try {
     await del(url);
-  } catch {
-    // Do not fail a DB delete/update if an already-deleted blob cannot be removed.
+  } catch (error) {
+    console.error("Failed to remove managed Vercel Blob upload.", error);
   }
 }
