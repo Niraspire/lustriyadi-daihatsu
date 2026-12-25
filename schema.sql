@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS admin_users (
     failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
     locked_until TIMESTAMPTZ,
     last_login_at TIMESTAMPTZ,
+    display_name VARCHAR(120),
+    role VARCHAR(20) NOT NULL DEFAULT 'admin'
+        CHECK (role IN ('admin', 'superadmin')),
+    created_by UUID REFERENCES admin_users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT admin_username_lowercase CHECK (username = LOWER(username))
@@ -26,8 +30,23 @@ CREATE TABLE IF NOT EXISTS vehicles (
     variant VARCHAR(150),
     description TEXT,
     price_label VARCHAR(120),
+    price_from_idr BIGINT CHECK (price_from_idr IS NULL OR price_from_idr >= 0),
     image_url TEXT,
-    sold_count INTEGER NOT NULL DEFAULT 0 CHECK (sold_count >= 0),
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    production_year SMALLINT,
+    engine_capacity VARCHAR(80),
+    engine_spec TEXT,
+    fuel_type VARCHAR(60),
+    transmission VARCHAR(120),
+    seating_capacity VARCHAR(60),
+    dimensions VARCHAR(200),
+    exterior_features TEXT,
+    interior_features TEXT,
+    safety_features TEXT,
+    available_colors TEXT,
+    variants_json JSONB,
+    gallery_images TEXT[],
+    videos_json JSONB,
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -73,28 +92,6 @@ CREATE TABLE IF NOT EXISTS testimonials (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Keep exactly one settings row, identified by id = 1.
-CREATE TABLE IF NOT EXISTS site_settings (
-    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    sales_name VARCHAR(120),
-    sales_bio TEXT,
-    sales_email VARCHAR(160),
-    profile_image_url TEXT,
-    hero_title VARCHAR(180),
-    hero_description TEXT,
-    hero_image_url TEXT,
-    logo_url TEXT,
-    whatsapp_number VARCHAR(32),
-    whatsapp_message TEXT,
-    service_area VARCHAR(180),
-    instagram_url TEXT,
-    facebook_url TEXT,
-    youtube_url TEXT,
-    tiktok_url TEXT,
-    units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 -- Hero slideshow items (image files stored in Vercel Blob; external links must use HTTPS).
 CREATE TABLE IF NOT EXISTS hero_slides (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -126,10 +123,15 @@ CREATE TABLE IF NOT EXISTS daily_visits (
 
 -- Admin-recorded monthly unit sales for overview bar/line charts (no fabricated numbers).
 CREATE TABLE IF NOT EXISTS monthly_sales (
-    sale_month DATE PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    sales_month DATE NOT NULL,
     units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT monthly_sales_first_of_month CHECK (EXTRACT(DAY FROM sale_month) = 1)
+    CONSTRAINT monthly_sales_unique_vehicle_month UNIQUE (vehicle_id, sales_month),
+    CONSTRAINT monthly_sales_first_of_month CHECK (EXTRACT(DAY FROM sales_month) = 1)
 );
 
 -- Public page queries: filter published records and sort in display order.
@@ -151,27 +153,20 @@ CREATE INDEX IF NOT EXISTS idx_testimonials_public_order
 CREATE INDEX IF NOT EXISTS idx_hero_slides_public_order
     ON hero_slides (is_published, sort_order);
 
+CREATE INDEX IF NOT EXISTS idx_vehicles_pinned_order
+    ON vehicles (is_published, is_pinned, sort_order)
+    WHERE is_published = TRUE AND is_pinned = TRUE;
+
 CREATE INDEX IF NOT EXISTS idx_suggestions_status_created
     ON suggestions (status, created_at DESC);
-
--- Create the single settings row; fill its values through the admin dashboard.
-INSERT INTO site_settings (id)
-VALUES (1)
-ON CONFLICT (id) DO NOTHING;
 
 COMMIT;
 
 -- UPGRADE NOTE (if an earlier 6-table schema is already installed):
 -- Run the ALTER TABLE statements below once before using the new columns:
 -- ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS category VARCHAR(80);
--- ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS sold_count INTEGER NOT NULL DEFAULT 0 CHECK (sold_count >= 0);
 -- ALTER TABLE promotions ADD COLUMN IF NOT EXISTS service_area VARCHAR(180);
 -- ALTER TABLE promotions ADD COLUMN IF NOT EXISTS terms TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS sales_bio TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS sales_email VARCHAR(160);
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS profile_image_url TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS tiktok_url TEXT;
--- ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS units_sold INTEGER NOT NULL DEFAULT 0 CHECK (units_sold >= 0);
 -- For multi-image vehicle sliders, specs, variants, numeric OTR price, and production year,
 -- run database/migrations/002_add_vehicle_details_and_gallery.sql (additive and non-destructive).
 

@@ -179,8 +179,7 @@ export function AdminUsersManager({
         <div className="divide-y divide-light-outline-variant overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
           {admins.map((admin) => {
             const isSelf = admin.id === currentAdminId;
-            const isLocked =
-              Boolean(admin.lockedUntil) && new Date(admin.lockedUntil as string).getTime() > Date.now();
+            const isLocked = Boolean(admin.lockedUntil);
             const canEditThis =
               isSelf ||
               currentAdminRole === "superadmin" ||

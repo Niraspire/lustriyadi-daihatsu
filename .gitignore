@@ -1,1 +1,9 @@
 /.next
+/.agents
+/node_modules
+/.claude
+
+# file
+.env
+/test
+

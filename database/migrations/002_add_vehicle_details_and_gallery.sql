@@ -38,6 +38,22 @@ BEGIN
             ADD CONSTRAINT vehicles_production_year_range
             CHECK (production_year IS NULL OR (production_year >= 1990 AND production_year <= 2100));
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'vehicles_variants_json_array'
+    ) THEN
+        ALTER TABLE vehicles
+            ADD CONSTRAINT vehicles_variants_json_array
+            CHECK (variants_json IS NULL OR jsonb_typeof(variants_json) = 'array');
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'vehicles_videos_json_array'
+    ) THEN
+        ALTER TABLE vehicles
+            ADD CONSTRAINT vehicles_videos_json_array
+            CHECK (videos_json IS NULL OR jsonb_typeof(videos_json) = 'array');
+    END IF;
 END $$;
 
 COMMIT;

@@ -291,6 +291,55 @@ export function formatRupiah(value: number | null | undefined): string {
   return `Rp${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
+export function formatIndonesianNumber(value: number): string {
+  if (!Number.isSafeInteger(value) || value < 0) return "";
+
+  const underOneThousand = (number: number): string => {
+    const units = ["", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
+    if (number < 10) return units[number];
+    if (number === 10) return "sepuluh";
+    if (number === 11) return "sebelas";
+    if (number < 20) return `${underOneThousand(number - 10)} belas`;
+    if (number < 100) {
+      return `${units[Math.floor(number / 10)]} puluh${number % 10 ? ` ${units[number % 10]}` : ""}`;
+    }
+    if (number < 200) return `seratus${number % 100 ? ` ${underOneThousand(number % 100)}` : ""}`;
+    return `${units[Math.floor(number / 100)]} ratus${number % 100 ? ` ${underOneThousand(number % 100)}` : ""}`;
+  };
+
+  const scales = [
+    { value: 1_000_000_000_000, name: "triliun" },
+    { value: 1_000_000_000, name: "miliar" },
+    { value: 1_000_000, name: "juta" },
+    { value: 1_000, name: "ribu" },
+  ];
+
+  for (const scale of scales) {
+    if (value >= scale.value) {
+      const prefix = scale.value === 1_000
+        ? (Math.floor(value / scale.value) === 1 ? "se" : underOneThousand(Math.floor(value / scale.value)))
+        : underOneThousand(Math.floor(value / scale.value));
+      const remainder = value % scale.value;
+      return `${prefix} ${scale.name}${remainder ? ` ${formatIndonesianNumber(remainder)}` : ""}`;
+    }
+  }
+
+  return underOneThousand(value);
+}
+
+export function formatRupiahWithWords(value: number | null | undefined): string {
+  const formatted = formatRupiah(value);
+  if (!formatted || typeof value !== "number") return formatted;
+  const words = formatIndonesianNumber(Math.round(value));
+  return words ? `${formatted} (${words})` : formatted;
+}
+
+export function formatIndonesianPriceInput(value: unknown): string {
+  const parsed = parseOptionalPriceIdr(value);
+  if (parsed.value === null) return "";
+  return parsed.value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 export function parseOptionalPriceIdr(value: unknown): {
   value: number | null;
   error: string | null;
@@ -340,8 +389,8 @@ export function parseVehicleGalleryUrls(value: unknown): {
   if (!Array.isArray(value)) {
     return { value: [], error: "Daftar foto kendaraan tidak valid." };
   }
-  if (value.length > 20) {
-    return { value: [], error: "Maksimal 20 foto per kendaraan." };
+  if (value.length > 15) {
+    return { value: [], error: "Maksimal 15 foto per kendaraan." };
   }
   const seen = new Set<string>();
   const result: string[] = [];
@@ -432,7 +481,7 @@ export function getStartingOtrPrice(vehicle: {
     vehicle.priceFromIdr > 0
   ) {
     return {
-      formatted: formatRupiah(vehicle.priceFromIdr),
+      formatted: formatRupiahWithWords(vehicle.priceFromIdr),
       isStartingFrom: true,
       numericValue: vehicle.priceFromIdr,
     };
@@ -445,7 +494,7 @@ export function getStartingOtrPrice(vehicle: {
     if (variantPrices.length > 0) {
       const min = Math.min(...variantPrices);
       return {
-        formatted: formatRupiah(min),
+        formatted: formatRupiahWithWords(min),
         isStartingFrom: true,
         numericValue: min,
       };

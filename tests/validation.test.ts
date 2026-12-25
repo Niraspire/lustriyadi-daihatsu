@@ -6,6 +6,9 @@ import {
   detectImageMime,
   detectVideoMime,
   formatRupiah,
+  formatIndonesianNumber,
+  formatRupiahWithWords,
+  formatIndonesianPriceInput,
   getPromotionStatus,
   getStartingOtrPrice,
   getVehicleImages,
@@ -124,18 +127,28 @@ test("Rupiah formatting and starting OTR calculation", () => {
   assert.equal(formatRupiah(164400000), "Rp164.400.000");
   assert.equal(formatRupiah(0), "");
   assert.equal(formatRupiah(null), "");
+  assert.equal(formatIndonesianNumber(5000000), "lima juta");
+  assert.equal(formatRupiahWithWords(5000000), "Rp5.000.000 (lima juta)");
+  assert.equal(formatIndonesianPriceInput("5000000"), "5.000.000");
+  assert.equal(formatIndonesianPriceInput("5.000.000"), "5.000.000");
   assert.equal(parseOptionalPriceIdr("Rp164.400.000").value, 164400000);
   assert.equal(parseOptionalPriceIdr("164400000").value, 164400000);
   assert.ok(parseOptionalPriceIdr("abc").error);
 
   const fromDirect = getStartingOtrPrice({ priceFromIdr: 164400000, priceLabel: "OTR" });
-  assert.equal(fromDirect.formatted, "Rp164.400.000");
+  assert.equal(
+    fromDirect.formatted,
+    "Rp164.400.000 (seratus enam puluh empat juta empat ratus ribu)",
+  );
   assert.equal(fromDirect.isStartingFrom, true);
 
   const fromVariants = getStartingOtrPrice({
     variants: [{ priceIdr: 185000000 }, { priceIdr: 164400000 }],
   });
-  assert.equal(fromVariants.formatted, "Rp164.400.000");
+  assert.equal(
+    fromVariants.formatted,
+    "Rp164.400.000 (seratus enam puluh empat juta empat ratus ribu)",
+  );
   assert.equal(fromVariants.isStartingFrom, true);
 
   const fromLabel = getStartingOtrPrice({ priceLabel: "Hubungi Sales" });

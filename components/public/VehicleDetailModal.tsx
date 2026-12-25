@@ -12,7 +12,7 @@ import {
 import type { VehicleItem } from "@/lib/types";
 import {
   buildWhatsappUrl,
-  formatRupiah,
+  formatRupiahWithWords,
   getStartingOtrPrice,
   getVehicleImages,
   splitMultilineList,
@@ -83,12 +83,6 @@ export function VehicleDetailModal({
 
   const currentMedia = mediaSlides[activeIndex % Math.max(1, mediaSlides.length)];
   const safeIndex = mediaSlides.length > 0 ? activeIndex % mediaSlides.length : 0;
-
-  // Reset slide index when opening a different vehicle.
-  useEffect(() => {
-    setActiveIndex(0);
-    setPaused(false);
-  }, [vehicle?.id]);
 
   // Lock body scroll and close on Escape.
   useEffect(() => {
@@ -409,7 +403,7 @@ export function VehicleDetailModal({
                         <span className="font-medium text-light-on-surface">{v.name}</span>
                         <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-light-primary">
                           {v.priceIdr && v.priceIdr > 0
-                            ? formatRupiah(v.priceIdr)
+                            ? formatRupiahWithWords(v.priceIdr)
                             : v.priceLabel || "Tanya harga"}
                         </span>
                       </li>

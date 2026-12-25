@@ -979,6 +979,7 @@ function PublicLandingInner({
       ) : null}
 
       <VehicleDetailModal
+        key={selectedVehicle?.id ?? "closed"}
         vehicle={selectedVehicle}
         whatsappNumber={settings.whatsappNumber}
         onClose={() => setSelectedVehicle(null)}

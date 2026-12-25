@@ -24,7 +24,8 @@ import {
   type VehicleVideoItem,
 } from "@/lib/types";
 import {
-  formatRupiah,
+  formatRupiahWithWords,
+  formatIndonesianPriceInput,
   getStartingOtrPrice,
   getVehicleImages,
   parseOptionalPriceIdr,
@@ -141,7 +142,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       category: v.category ?? "",
       variant: v.variant ?? "",
       description: v.description ?? "",
-      priceFromIdr: v.priceFromIdr ? String(v.priceFromIdr) : "",
+      priceFromIdr: v.priceFromIdr ? formatIndonesianPriceInput(v.priceFromIdr) : "",
       priceLabel: v.priceLabel ?? "",
       productionYear: v.productionYear ? String(v.productionYear) : "",
       engineCapacity: v.engineCapacity ?? "",
@@ -157,7 +158,7 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
       variants: Array.isArray(v.variants)
         ? v.variants.map((item) => ({
             name: item.name,
-            priceIdr: item.priceIdr ? String(item.priceIdr) : "",
+            priceIdr: item.priceIdr ? formatIndonesianPriceInput(item.priceIdr) : "",
             priceLabel: item.priceLabel ?? "",
           }))
         : [],
@@ -619,13 +620,16 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                     type="text"
                     inputMode="numeric"
                     value={form.priceFromIdr}
-                    onChange={(e) => setForm((f) => ({ ...f, priceFromIdr: e.target.value }))}
-                    placeholder="Contoh: 164400000"
+                    onChange={(e) => setForm((f) => ({
+                      ...f,
+                      priceFromIdr: formatIndonesianPriceInput(e.target.value),
+                    }))}
+                    placeholder="Contoh: 164.400.000"
                     className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-[13px] tabular-nums"
                   />
                   {parsedPricePreview.value ? (
                     <span className="text-[11px] font-mono text-light-primary">
-                      Tampilan: Mulai dari {formatRupiah(parsedPricePreview.value)}
+                      Tampilan: Mulai dari {formatRupiahWithWords(parsedPricePreview.value)}
                     </span>
                   ) : parsedPricePreview.error ? (
                     <span className="text-[11px] text-light-error">
@@ -721,8 +725,10 @@ export function CatalogManager({ vehicles }: { vehicles: VehicleItem[] }) {
                         type="text"
                         inputMode="numeric"
                         value={row.priceIdr}
-                        onChange={(e) => updateVariantRow(idx, { priceIdr: e.target.value })}
-                        placeholder="Harga OTR (angka Rp)"
+                        onChange={(e) => updateVariantRow(idx, {
+                          priceIdr: formatIndonesianPriceInput(e.target.value),
+                        })}
+                        placeholder="Contoh: 164.400.000"
                         className="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[13px] sm:col-span-3"
                       />
                       <input
