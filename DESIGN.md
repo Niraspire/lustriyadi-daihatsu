@@ -17,7 +17,7 @@ Website terdiri dari dua area utama:
 1. **Public Website** — membantu pengunjung mengenal sales, melihat katalog kendaraan, membaca informasi promo, melihat galeri dan testimoni, serta menghubungi sales melalui WhatsApp.
 2. **Admin Dashboard** — memungkinkan satu administrator mengelola data kendaraan, promo, galeri, testimoni, dan informasi dasar website tanpa perlu menghubungi developer untuk perubahan konten rutin.
 
-Website ini merupakan kanal pemasaran milik personal sales. Website tidak boleh menimbulkan kesan sebagai website resmi Daihatsu, dealer resmi, atau sistem internal perusahaan apabila tidak memiliki otorisasi untuk menyatakan hal tersebut.
+Website ini merupakan kanal informasi dan pemasaran milik personal sales dari dealer resmi Daihatsu PT Armada Internasional Motor, bukan situs korporat Daihatsu atau sistem internal perusahaan. Jangan menyatakan afiliasi resmi lain tanpa otorisasi.
 
 ### 1.2 Product Goals
 

@@ -37,9 +37,9 @@ export const STATIC_SITE_SETTINGS: SiteSettings = {
 export const STATIC_FAQS_ID: FaqItem[] = [
   {
     id: "faq-1",
-    question: "Apakah website ini situs resmi PT Astra Daihatsu Motor?",
+    question: "Apakah Anda dealer resmi Daihatsu dari PT Armada Internasional Motor?",
     answer:
-      "Bukan. Website ini merupakan kanal informasi dan konsultasi milik personal sales Daihatsu independen yang melayani area Purwokerto, Banyumas, dan sekitarnya.",
+      "Ya. Kami merupakan dealer resmi Daihatsu di bawah PT Armada Internasional Motor yang melayani Purwokerto, Banyumas, dan sekitarnya. Website ini menjadi kanal informasi dan konsultasi bagi pelanggan.",
     sortOrder: 1,
   },
   {
@@ -75,9 +75,9 @@ export const STATIC_FAQS_ID: FaqItem[] = [
 export const STATIC_FAQS_EN: FaqItem[] = [
   {
     id: "faq-1",
-    question: "Is this an official Daihatsu corporate website?",
+    question: "Are you an official Daihatsu dealer under PT Armada Internasional Motor?",
     answer:
-      "No. This is an independent personal sales information and consultation website serving Purwokerto, Banyumas, and surrounding areas.",
+      "Yes. We are an official Daihatsu dealer under PT Armada Internasional Motor, serving Purwokerto, Banyumas, and surrounding areas. This website provides information and consultation for customers.",
     sortOrder: 1,
   },
   {

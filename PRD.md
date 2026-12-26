@@ -4,7 +4,7 @@
 
 ## Ringkasan
 
-Website profil dan katalog untuk sales Daihatsu di Purwokerto/Banyumas. Tujuannya membantu calon pelanggan melihat informasi kendaraan, promo, galeri, testimoni, serta beberapa video pilihan dari akun sosial sales, lalu menghubungi sales melalui WhatsApp. Website ini milik sales independen dan bukan situs resmi Daihatsu.
+Website profil dan katalog untuk sales dari dealer resmi Daihatsu PT Armada Internasional Motor di Purwokerto/Banyumas. Tujuannya membantu calon pelanggan melihat informasi kendaraan, promo, galeri, testimoni, serta beberapa video pilihan dari akun sosial sales, lalu menghubungi sales melalui WhatsApp. Website ini merupakan kanal personal sales, bukan situs korporat Daihatsu.
 
 ## Pengguna
 

@@ -109,7 +109,7 @@ const COPY = {
       "Hubungi langsung via WhatsApp untuk konfirmasi ketersediaan unit, detail promo berlaku, atau jadwal konsultasi.",
     ctaBandBtn: "Hubungi via WhatsApp",
     footerDisclaimer:
-      "Website ini merupakan kanal pemasaran personal sales independen dan bukan situs resmi Daihatsu atau dealer resmi. Ketersediaan unit, harga, dan ketentuan promo dikonfirmasi langsung oleh sales.",
+      "Website ini merupakan kanal informasi dan konsultasi personal sales dari dealer resmi Daihatsu PT Armada Internasional Motor, bukan situs korporat Daihatsu. Ketersediaan unit, harga, dan ketentuan promo dikonfirmasi langsung oleh sales.",
     footerTagline: "Personal Sales Daihatsu",
     footerNavTitle: "Jelajahi",
     footerContactTitle: "Kontak",
@@ -224,7 +224,7 @@ const COPY = {
       "Reach out via WhatsApp to confirm unit availability, active promo terms, or schedule a consultation.",
     ctaBandBtn: "Contact via WhatsApp",
     footerDisclaimer:
-      "This website is an independent personal sales channel and is not an official Daihatsu or dealer website. Availability, pricing, and promo terms are confirmed directly by sales.",
+      "This website is a personal sales information and consultation channel for an official Daihatsu dealer under PT Armada Internasional Motor, not Daihatsu's corporate website. Availability, pricing, and promo terms are confirmed directly by sales.",
     footerTagline: "Personal Sales Daihatsu",
     footerNavTitle: "Explore",
     footerContactTitle: "Contact",
