@@ -10,6 +10,7 @@ import {
   GlobeIcon,
   MenuIcon,
 } from "@/components/icons";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useLang } from "@/components/public/LanguageContext";
 
 interface PublicHeaderProps {
@@ -154,6 +155,7 @@ export function PublicHeader({
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle transparent={isTransparent} />
           <button
             type="button"
             onClick={() => setLang(lang === "id" ? "en" : "id")}

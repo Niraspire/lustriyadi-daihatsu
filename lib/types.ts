@@ -111,6 +111,8 @@ export interface TestimonialItem {
   id: string;
   customerName: string;
   content: string;
+  rating: number | null;
+  moderationStatus: "pending" | "approved" | "rejected";
   isPublished: boolean;
   sortOrder: number;
   updatedAt: string;

@@ -156,7 +156,7 @@ export function OverviewClient({
             Ringkasan ({username})
           </h2>
           <p className="text-[14px] text-light-on-surface-variant">
-            Pantau kunjungan nyata, ringkasan konten, dan catatan unit terjual.
+            Pantau page views publik, ringkasan konten, dan catatan unit terjual.
           </p>
         </div>
         {toast ? (
@@ -225,7 +225,7 @@ export function OverviewClient({
           { label: "Kendaraan", value: `${counts.vehiclesPublished}/${counts.vehiclesTotal}`, href: "/admin/catalog" },
           { label: "Promo aktif", value: `${counts.promosActive}/${counts.promosTotal}`, href: "/admin/promo" },
           { label: "Galeri terbit", value: `${counts.galleryPublished}/${counts.galleryTotal}`, href: "/admin/gallery" },
-          { label: "Testimoni terbit", value: `${counts.testimonialsPublished}/${counts.testimonialsTotal}`, href: "/admin/testimonials" },
+          { label: "Ulasan disetujui", value: `${counts.testimonialsPublished}/${counts.testimonialsTotal}`, href: "/admin/testimonials" },
           { label: "Saran baru", value: String(counts.suggestionsNew), href: "/admin/saran" },
         ].map((card) => (
           <Link

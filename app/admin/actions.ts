@@ -1012,6 +1012,9 @@ export async function saveGalleryItemAction(payload: {
   if (imageCheck.error || !imageCheck.value) {
     return { ok: false, message: imageCheck.error ?? "Gambar galeri wajib diunggah." };
   }
+  if (!isDirectMediaUrl(imageCheck.value, "image")) {
+    return { ok: false, message: "Gambar galeri harus berupa URL langsung ke JPG, PNG, atau WebP." };
+  }
 
   const title = optionalText(payload.title, 160);
   const altText = optionalText(payload.altText, 250);
@@ -1031,7 +1034,7 @@ export async function saveGalleryItemAction(payload: {
       const prev = prevRows[0] as { image_url: string } | undefined;
       if (!prev) return { ok: false, message: "Item galeri tidak ditemukan." };
 
-      await sql`
+      const updatedRows = await sql`
         UPDATE gallery_items
         SET title = ${title},
             image_url = ${imageCheck.value},
@@ -1040,23 +1043,108 @@ export async function saveGalleryItemAction(payload: {
             sort_order = ${sortOrder},
             updated_at = NOW()
         WHERE id = ${payload.id}
+        RETURNING image_url
       `;
+      if (String((updatedRows[0] as { image_url?: string } | undefined)?.image_url) !== imageCheck.value) {
+        throw new Error("The gallery image URL was not persisted.");
+      }
 
+      let cleanupFailed = false;
       if (prev.image_url !== imageCheck.value) {
-        await deleteManagedUpload(prev.image_url);
+        try {
+          await deleteManagedUpload(prev.image_url);
+        } catch (error) {
+          cleanupFailed = true;
+          console.error("Old gallery media cleanup failed after database update.", error);
+        }
       }
       revalidatePublicAndAdmin("/admin/gallery");
-      return { ok: true, message: "Foto galeri berhasil diperbarui." };
+      return {
+        ok: true,
+        message: cleanupFailed
+          ? "Foto galeri tersimpan, tetapi file gambar lama gagal dibersihkan."
+          : "Foto galeri berhasil diperbarui.",
+      };
     }
 
-    await sql`
+    const insertedRows = await sql`
       INSERT INTO gallery_items (title, image_url, alt_text, is_published, sort_order)
       VALUES (${title}, ${imageCheck.value}, ${altText}, ${isPublished}, ${sortOrder})
+      RETURNING image_url
     `;
+    if (String((insertedRows[0] as { image_url?: string } | undefined)?.image_url) !== imageCheck.value) {
+      throw new Error("The gallery image URL was not persisted.");
+    }
     revalidatePublicAndAdmin("/admin/gallery");
     return { ok: true, message: "Foto galeri berhasil ditambahkan." };
-  } catch {
-    return { ok: false, message: "Gagal menyimpan foto galeri." };
+  } catch (error) {
+    console.error("Gallery image database save failed.", error);
+    return {
+      ok: false,
+      message: "Foto sudah diunggah, tetapi gagal disimpan ke database. Periksa koneksi database lalu coba lagi.",
+    };
+  }
+}
+
+export async function saveGalleryItemsAction(payload: {
+  images: string[];
+  title?: string;
+  altText?: string;
+  isPublished: boolean;
+  sortOrder?: number | string;
+}): Promise<ActionResult> {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return UNAUTHORIZED;
+  if (!Array.isArray(payload.images) || payload.images.length === 0) {
+    return { ok: false, message: "Pilih setidaknya satu gambar galeri." };
+  }
+  if (typeof payload.isPublished !== "boolean") {
+    return { ok: false, message: "Status publikasi galeri tidak valid." };
+  }
+
+  const imageUrls: string[] = [];
+  for (const imageUrl of payload.images) {
+    const imageCheck = optionalMediaUrl(imageUrl);
+    if (imageCheck.error || !imageCheck.value || !isDirectMediaUrl(imageCheck.value, "image")) {
+      return {
+        ok: false,
+        message: imageCheck.error ?? "Setiap gambar harus berupa URL langsung ke JPG, PNG, atau WebP.",
+      };
+    }
+    imageUrls.push(imageCheck.value);
+  }
+
+  const title = optionalText(payload.title, 160);
+  const altText = optionalText(payload.altText, 250);
+  const sortOrder = parseSortOrder(payload.sortOrder);
+  const sortOrders = imageUrls.map((_, index) => sortOrder + index);
+
+  try {
+    const sql = getSql();
+    const savedRows = await sql`
+      INSERT INTO gallery_items (title, image_url, alt_text, is_published, sort_order)
+      SELECT ${title}, uploaded.image_url, ${altText}, ${payload.isPublished}, uploaded.sort_order
+      FROM unnest(${imageUrls}::text[], ${sortOrders}::int[])
+        AS uploaded(image_url, sort_order)
+      RETURNING image_url
+    `;
+    if (
+      savedRows.length !== imageUrls.length ||
+      savedRows.some((row) => !imageUrls.includes(String((row as { image_url: string }).image_url)))
+    ) {
+      throw new Error("Not every gallery image URL was persisted.");
+    }
+    revalidatePublicAndAdmin("/admin/gallery");
+    return {
+      ok: true,
+      message: `${savedRows.length} foto galeri berhasil disimpan sebagai item terpisah.`,
+    };
+  } catch (error) {
+    console.error("Gallery image batch database save failed.", error);
+    return {
+      ok: false,
+      message: "Gambar sudah diunggah, tetapi gagal disimpan ke database. Periksa koneksi database lalu coba lagi.",
+    };
   }
 }
 
@@ -1080,69 +1168,39 @@ export async function deleteGalleryItemAction(id: string): Promise<ActionResult>
   }
 }
 
-export async function saveTestimonialAction(payload: {
-  id?: string | null;
-  customerName: string;
-  content: string;
-  isPublished: boolean;
-  sortOrder?: number | string;
-}): Promise<ActionResult> {
+export async function updateTestimonialModerationAction(
+  id: string,
+  status: "approved" | "rejected"
+): Promise<ActionResult> {
   const admin = await getAuthenticatedAdmin();
   if (!admin) return UNAUTHORIZED;
-
-  const customerName = cleanText(payload.customerName, 120);
-  const content = cleanText(payload.content, 1500);
-  if (!customerName) return { ok: false, message: "Nama pelanggan wajib diisi." };
-  if (!content) return { ok: false, message: "Isi testimoni wajib diisi." };
-
-  const sortOrder = parseSortOrder(payload.sortOrder);
-  const isPublished = Boolean(payload.isPublished);
-
-  try {
-    const sql = getSql();
-    if (payload.id) {
-      if (!isValidUuid(payload.id)) {
-        return { ok: false, message: "ID testimoni tidak valid." };
-      }
-      await sql`
-        UPDATE testimonials
-        SET customer_name = ${customerName},
-            content = ${content},
-            is_published = ${isPublished},
-            sort_order = ${sortOrder},
-            updated_at = NOW()
-        WHERE id = ${payload.id}
-      `;
-      revalidatePublicAndAdmin("/admin/testimonials");
-      return { ok: true, message: "Testimoni berhasil diperbarui." };
-    }
-
-    await sql`
-      INSERT INTO testimonials (customer_name, content, is_published, sort_order)
-      VALUES (${customerName}, ${content}, ${isPublished}, ${sortOrder})
-    `;
-    revalidatePublicAndAdmin("/admin/testimonials");
-    return { ok: true, message: "Testimoni berhasil ditambahkan." };
-  } catch {
-    return { ok: false, message: "Gagal menyimpan testimoni." };
+  if (!isValidUuid(id)) return { ok: false, message: "ID ulasan tidak valid." };
+  if (status !== "approved" && status !== "rejected") {
+    return { ok: false, message: "Status moderasi ulasan tidak valid." };
   }
-}
-
-export async function deleteTestimonialAction(id: string): Promise<ActionResult> {
-  const admin = await getAuthenticatedAdmin();
-  if (!admin) return UNAUTHORIZED;
-  if (!isValidUuid(id)) return { ok: false, message: "ID testimoni tidak valid." };
 
   try {
     const sql = getSql();
-    const rows = await sql`
-      DELETE FROM testimonials WHERE id = ${id} RETURNING id
+    const updatedRows = await sql`
+      UPDATE testimonials
+      SET moderation_status = ${status},
+          is_published = ${status === "approved"},
+          updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING id
     `;
-    if (rows.length === 0) return { ok: false, message: "Testimoni tidak ditemukan." };
+    if (updatedRows.length === 0) return { ok: false, message: "Ulasan tidak ditemukan." };
     revalidatePublicAndAdmin("/admin/testimonials");
-    return { ok: true, message: "Testimoni berhasil dihapus." };
-  } catch {
-    return { ok: false, message: "Gagal menghapus testimoni." };
+    return {
+      ok: true,
+      message: status === "approved" ? "Ulasan disetujui dan ditampilkan." : "Ulasan ditolak.",
+    };
+  } catch (error) {
+    console.error("Customer review moderation failed.", error);
+    return {
+      ok: false,
+      message: "Gagal memperbarui status ulasan. Pastikan migrasi database 003 sudah dijalankan.",
+    };
   }
 }
 

@@ -20,7 +20,7 @@ import {
   YoutubeIcon,
 } from "@/components/icons";
 import { CountUp } from "@/components/public/CountUp";
-import { FaqAndSuggestion } from "@/components/public/FaqAndSuggestion";
+import { FaqAndReview } from "@/components/public/FaqAndReview";
 import { GalleryGrid } from "@/components/public/GalleryGrid";
 import { HeroSlideshow } from "@/components/public/HeroSlideshow";
 import { LanguageProvider, useLang } from "@/components/public/LanguageContext";
@@ -851,7 +851,7 @@ function PublicLandingInner({
 
         {/* 7. FAQ (statis) & saran */}
         <div className="relative z-10">
-          <FaqAndSuggestion />
+          <FaqAndReview />
         </div>
 
         {/* 8. Kontak CTA */}

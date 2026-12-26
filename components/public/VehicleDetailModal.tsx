@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   CarIcon,
@@ -22,6 +23,9 @@ import {
 const AUTOPLAY_INTERVAL_MS = 4000;
 
 const getFalse = () => false;
+const getTrue = () => true;
+const subscribeNoop = () => () => {};
+
 function subscribeReducedMotion(onChange: () => void) {
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
   query.addEventListener("change", onChange);
@@ -51,6 +55,7 @@ export function VehicleDetailModal({
 }: VehicleDetailModalProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const mounted = useSyncExternalStore(subscribeNoop, getTrue, getFalse);
   const touchStartX = useRef<number | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -89,7 +94,7 @@ export function VehicleDetailModal({
 
   // Lock body scroll and close on Escape.
   useEffect(() => {
-    if (!vehicle) return;
+    if (!vehicle || !mounted) return;
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const prevOverflow = document.body.style.overflow;
@@ -130,12 +135,13 @@ export function VehicleDetailModal({
       previousFocusRef.current?.focus();
       previousFocusRef.current = null;
     };
-  }, [vehicle, onClose, mediaSlides.length]);
+  }, [vehicle, onClose, mediaSlides.length, mounted]);
 
   // Autoplay only when current slide is an image (never interrupt video playback).
   useEffect(() => {
     if (
       !vehicle ||
+      !mounted ||
       mediaSlides.length <= 1 ||
       paused ||
       prefersReduced ||
@@ -148,9 +154,9 @@ export function VehicleDetailModal({
       setActiveIndex((prev) => (prev + 1) % mediaSlides.length);
     }, AUTOPLAY_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [vehicle, mediaSlides.length, paused, prefersReduced, currentMedia?.type, safeIndex]);
+  }, [vehicle, mounted, mediaSlides.length, paused, prefersReduced, currentMedia?.type, safeIndex]);
 
-  if (!vehicle) return null;
+  if (!vehicle || !mounted) return null;
 
   const otr = getStartingOtrPrice(vehicle);
   const waUrl = buildWhatsappUrl(
@@ -223,18 +229,18 @@ export function VehicleDetailModal({
     }
   }
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="vehicle-detail-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/75 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950/75 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       <div
         ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest shadow-[0_32px_80px_-24px_rgba(0,0,0,0.55)]"
+        className="flex max-h-[calc(100svh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest shadow-[0_32px_80px_-24px_rgba(0,0,0,0.55)] sm:max-h-[92vh]"
       >
         {/* Header Modal */}
         <div className="flex items-start justify-between gap-4 border-b border-light-outline-variant px-5 py-4 sm:px-6">
@@ -573,6 +579,7 @@ export function VehicleDetailModal({
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

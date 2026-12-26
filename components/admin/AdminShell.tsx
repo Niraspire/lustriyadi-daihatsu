@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { logoutAction } from "@/app/admin/actions";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   BarChartIcon,
   CarIcon,
@@ -40,7 +41,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/catalog", label: "Katalog Kendaraan", icon: "car" },
   { href: "/admin/promo", label: "Promo & Poster", icon: "promo" },
   { href: "/admin/gallery", label: "Galeri Foto", icon: "gallery" },
-  { href: "/admin/testimonials", label: "Testimoni", icon: "quote" },
+  { href: "/admin/testimonials", label: "Ulasan pelanggan", icon: "quote" },
   { href: "/admin/admins", label: "Manajemen Admin", icon: "users", superadminOnly: true },
 ];
 
@@ -203,9 +204,12 @@ export function AdminShell({
           <h1 className="font-headline text-[18px] md:text-[20px] font-semibold text-light-on-surface truncate">
             {currentItem.label}
           </h1>
-          <span className="text-[12px] font-semibold text-light-on-surface-variant shrink-0">
-            {username}
-          </span>
+          <div className="flex items-center gap-3 shrink-0">
+            <ThemeToggle />
+            <span className="text-[12px] font-semibold text-light-on-surface-variant">
+              {username}
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto flex flex-col gap-6">

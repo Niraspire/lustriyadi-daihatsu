@@ -2,115 +2,47 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import {
-  deleteTestimonialAction,
-  saveTestimonialAction,
-} from "@/app/admin/actions";
-import { ConfirmModal } from "@/components/admin/ConfirmModal";
-import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { updateTestimonialModerationAction } from "@/app/admin/actions";
 import type { TestimonialItem } from "@/lib/types";
+import { formatIndonesianDate } from "@/lib/validation";
 
-interface TestimonialFormState {
-  id: string | null;
-  customerName: string;
-  content: string;
-  sortOrder: string;
-  isPublished: boolean;
-}
-
-const EMPTY_FORM: TestimonialFormState = {
-  id: null,
-  customerName: "",
-  content: "",
-  sortOrder: "0",
-  isPublished: false,
+const STATUS_LABEL: Record<TestimonialItem["moderationStatus"], string> = {
+  pending: "Menunggu persetujuan",
+  approved: "Disetujui",
+  rejected: "Ditolak",
 };
 
 export function TestimonialManager({ items }: { items: TestimonialItem[] }) {
   const router = useRouter();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState<TestimonialFormState>(EMPTY_FORM);
-  const [deleteTarget, setDeleteTarget] = useState<TestimonialItem | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function showFeedback(ok: boolean, text: string) {
-    setFeedback({ ok, text });
-    setTimeout(() => setFeedback(null), 3500);
-  }
-
-  function openCreate() {
-    setForm({ ...EMPTY_FORM, sortOrder: String(items.length) });
-    setModalOpen(true);
-  }
-
-  function openEdit(item: TestimonialItem) {
-    setForm({
-      id: item.id,
-      customerName: item.customerName,
-      content: item.content,
-      sortOrder: String(item.sortOrder),
-      isPublished: item.isPublished,
-    });
-    setModalOpen(true);
-  }
-
-  function handleSave(e: React.FormEvent) {
-    e.preventDefault();
+  function moderate(id: string, status: "approved" | "rejected") {
     startTransition(async () => {
-      const res = await saveTestimonialAction({
-        id: form.id,
-        customerName: form.customerName,
-        content: form.content,
-        sortOrder: form.sortOrder,
-        isPublished: form.isPublished,
-      });
-      showFeedback(res.ok, res.message);
-      if (res.ok) {
-        setModalOpen(false);
-        router.refresh();
-      }
-    });
-  }
-
-  function handleDelete() {
-    if (!deleteTarget) return;
-    startTransition(async () => {
-      const res = await deleteTestimonialAction(deleteTarget.id);
-      showFeedback(res.ok, res.message);
-      setDeleteTarget(null);
-      if (res.ok) router.refresh();
+      const result = await updateTestimonialModerationAction(id, status);
+      setFeedback({ ok: result.ok, text: result.message });
+      if (result.ok) router.refresh();
     });
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-headline text-[24px] leading-[30px] font-semibold text-light-on-surface">
-            Testimoni pelanggan ({items.length})
-          </h2>
-          <p className="text-[13px] text-light-on-surface-variant">
-            Pastikan izin publikasi dari pelanggan sebelum mengubah status menjadi Published.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold self-start sm:self-auto"
-        >
-          <PlusIcon className="w-4 h-4" />
-          <span>Tambah testimoni</span>
-        </button>
+      <div>
+        <h2 className="font-headline text-[24px] leading-[30px] font-semibold text-light-on-surface">
+          Ulasan pelanggan ({items.length})
+        </h2>
+        <p className="text-[13px] text-light-on-surface-variant">
+          Tinjau ulasan yang dikirim pelanggan. Hanya ulasan yang disetujui tampil di website.
+        </p>
       </div>
 
       {feedback ? (
         <p
           role="status"
-          className={`p-3 rounded text-[13px] border ${
+          className={`rounded border p-3 text-[13px] ${
             feedback.ok
-              ? "bg-light-surface-container-low border-light-primary text-light-on-surface"
-              : "bg-red-50 border-light-error text-light-error"
+              ? "border-light-primary bg-light-surface-container-low text-light-on-surface"
+              : "border-light-error bg-red-50 text-light-error"
           }`}
         >
           {feedback.text}
@@ -118,178 +50,64 @@ export function TestimonialManager({ items }: { items: TestimonialItem[] }) {
       ) : null}
 
       {items.length === 0 ? (
-        <div className="bg-light-surface-container-lowest border border-dashed border-light-outline-variant rounded-md p-10 text-center text-[14px] text-light-on-surface-variant">
-          Belum ada testimoni tersimpan.
+        <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest p-10 text-center text-[14px] text-light-on-surface-variant">
+          Belum ada ulasan pelanggan.
         </div>
       ) : (
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden divide-y divide-light-outline-variant">
+        <div className="divide-y divide-light-outline-variant overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
           {items.map((item) => (
             <article
               key={item.id}
-              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
             >
-              <div className="flex flex-col gap-1 min-w-0">
+              <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-headline text-[16px] font-semibold text-light-on-surface">
                     {item.customerName}
                   </h3>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                      item.isPublished
-                        ? "bg-light-primary text-light-on-primary"
-                        : "bg-light-surface-container text-light-on-surface-variant"
-                    }`}
-                  >
-                    {item.isPublished ? "Published" : "Draft"}
+                  <span className="rounded-full bg-light-surface-container px-2 py-0.5 text-[11px] font-semibold text-light-on-surface-variant">
+                    {STATUS_LABEL[item.moderationStatus]}
                   </span>
+                  {item.rating ? (
+                    <span
+                      aria-label={`Rating ${item.rating} dari 5 bintang`}
+                      className="text-[13px] tracking-wide text-amber-500"
+                    >
+                      {"★".repeat(item.rating)}
+                      <span className="text-light-outline">{"★".repeat(5 - item.rating)}</span>
+                    </span>
+                  ) : null}
                 </div>
-                <p className="text-[13px] text-light-on-surface-variant line-clamp-2">
+                <p className="whitespace-pre-wrap text-[13px] leading-6 text-light-on-surface-variant">
                   “{item.content}”
                 </p>
-                <span className="text-[12px] text-light-outline tabular-nums">
-                  Urutan: {item.sortOrder}
+                <span className="text-[11px] text-light-outline">
+                  {formatIndonesianDate(item.updatedAt)}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+              <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
                 <button
                   type="button"
-                  onClick={() => openEdit(item)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-[12px] font-semibold"
+                  disabled={pending || item.moderationStatus === "approved"}
+                  onClick={() => moderate(item.id, "approved")}
+                  className="rounded bg-light-primary px-3 py-2 text-[12px] font-semibold text-light-on-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <EditIcon className="w-3.5 h-3.5" />
-                  <span>Edit</span>
+                  Approve
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeleteTarget(item)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-light-outline-variant text-[12px] font-semibold text-light-error"
+                  disabled={pending || item.moderationStatus === "rejected"}
+                  onClick={() => moderate(item.id, "rejected")}
+                  className="rounded border border-light-outline-variant px-3 py-2 text-[12px] font-semibold text-light-error disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <TrashIcon className="w-3.5 h-3.5" />
-                  <span>Hapus</span>
+                  Reject
                 </button>
               </div>
             </article>
           ))}
         </div>
       )}
-
-      {modalOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="testimonial-modal-title"
-          className="fixed inset-0 z-50 bg-dark-surface/60 flex items-center justify-center p-4"
-          onClick={() => setModalOpen(false)}
-        >
-          <form
-            onSubmit={handleSave}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md max-w-lg w-full p-6 flex flex-col gap-4"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-light-outline-variant">
-              <h2 id="testimonial-modal-title" className="font-headline text-[18px] font-semibold">
-                {form.id ? "Edit testimoni" : "Tambah testimoni"}
-              </h2>
-              <button
-                type="button"
-                aria-label="Tutup"
-                onClick={() => setModalOpen(false)}
-                className="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"
-              >
-                <CloseIcon />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor="testi-name" className="text-[12px] font-semibold">
-                Nama pelanggan *
-              </label>
-              <input
-                id="testi-name"
-                type="text"
-                required
-                maxLength={120}
-                value={form.customerName}
-                onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value }))}
-                className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor="testi-content" className="text-[12px] font-semibold">
-                Kutipan testimoni *
-              </label>
-              <textarea
-                id="testi-content"
-                rows={4}
-                required
-                maxLength={1500}
-                value={form.content}
-                onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
-                className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1">
-                <label htmlFor="testi-sort" className="text-[12px] font-semibold">
-                  Urutan tampil
-                </label>
-                <input
-                  id="testi-sort"
-                  type="number"
-                  value={form.sortOrder}
-                  onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))}
-                  className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-mono text-[13px]"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="testi-status" className="text-[12px] font-semibold">
-                  Status
-                </label>
-                <select
-                  id="testi-status"
-                  value={form.isPublished ? "published" : "draft"}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, isPublished: e.target.value === "published" }))
-                  }
-                  className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-[14px]"
-                >
-                  <option value="draft">Draft</option>
-                  <option value="published">Published</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 rounded border border-light-outline-variant text-[14px] font-semibold"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={pending}
-                className="px-5 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold disabled:opacity-60"
-              >
-                {pending ? "Menyimpan..." : "Simpan testimoni"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      <ConfirmModal
-        open={Boolean(deleteTarget)}
-        title="Hapus testimoni?"
-        description={`Testimoni dari "${deleteTarget?.customerName ?? ""}" akan dihapus permanen.`}
-        pending={pending}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-      />
     </div>
   );
 }

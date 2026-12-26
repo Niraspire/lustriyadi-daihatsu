@@ -31,6 +31,12 @@ export function parseNonNegativeInt(
   return Math.min(Math.floor(num), max);
 }
 
+export function parseRating(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5
+    ? value
+    : null;
+}
+
 export function parseSortOrder(value: unknown): number {
   const num = typeof value === "number" ? value : Number(String(value ?? "").trim());
   if (!Number.isFinite(num)) return 0;

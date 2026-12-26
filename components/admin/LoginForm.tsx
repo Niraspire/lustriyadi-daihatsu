@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { loginAction } from "@/app/admin/actions";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { CarIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
 
 export function LoginForm({ configured }: { configured: boolean }) {
@@ -11,27 +12,30 @@ export function LoginForm({ configured }: { configured: boolean }) {
 
   return (
     <div className="w-full max-w-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-8 flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        {!logoFailed ? (
-          <img
-            src="/logo.png"
-            alt="Daihatsu Purwokerto"
-            onError={() => setLogoFailed(true)}
-            className="w-10 h-10 rounded object-contain border border-light-outline-variant bg-white shrink-0"
-          />
-        ) : (
-          <span className="w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
-            <CarIcon />
-          </span>
-        )}
-        <div className="flex flex-col">
-          <h1 className="font-headline text-[20px] font-semibold text-light-on-surface leading-tight">
-            Login Admin
-          </h1>
-          <span className="text-[12px] text-light-on-surface-variant">
-            Personal Sales Daihatsu Purwokerto
-          </span>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {!logoFailed ? (
+            <img
+              src="/logo.png"
+              alt="Daihatsu Purwokerto"
+              onError={() => setLogoFailed(true)}
+              className="w-10 h-10 rounded object-contain border border-light-outline-variant bg-white shrink-0"
+            />
+          ) : (
+            <span className="w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+              <CarIcon />
+            </span>
+          )}
+          <div className="flex min-w-0 flex-col">
+            <h1 className="font-headline text-[20px] font-semibold text-light-on-surface leading-tight">
+              Login Admin
+            </h1>
+            <span className="text-[12px] text-light-on-surface-variant">
+              Personal Sales Daihatsu Purwokerto
+            </span>
+          </div>
         </div>
+        <ThemeToggle />
       </div>
 
       {!configured ? (

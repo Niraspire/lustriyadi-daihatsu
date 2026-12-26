@@ -4,17 +4,20 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   deleteGalleryItemAction,
+  saveGalleryItemsAction,
   saveGalleryItemAction,
 } from "@/app/admin/actions";
 import { ConfirmModal } from "@/components/admin/ConfirmModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
-import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { CloseIcon, EditIcon, PlusIcon, TrashIcon, UploadIcon } from "@/components/icons";
+import { uploadMediaFile, validateMediaFileClient } from "@/lib/upload-client";
 import type { GalleryItem } from "@/lib/types";
 
 interface GalleryFormState {
   id: string | null;
   title: string;
   imageUrl: string | null;
+  uploadedImages: string[];
   altText: string;
   sortOrder: string;
   isPublished: boolean;
@@ -24,6 +27,7 @@ const EMPTY_FORM: GalleryFormState = {
   id: null,
   title: "",
   imageUrl: null,
+  uploadedImages: [],
   altText: "",
   sortOrder: "0",
   isPublished: false,
@@ -35,7 +39,10 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
   const [form, setForm] = useState<GalleryFormState>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<GalleryItem | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [modalFeedback, setModalFeedback] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
 
   function showFeedback(ok: boolean, text: string) {
     setFeedback({ ok, text });
@@ -44,6 +51,8 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
 
   function openCreate() {
     setForm({ ...EMPTY_FORM, sortOrder: String(items.length) });
+    setUploadMessage(null);
+    setModalFeedback(null);
     setModalOpen(true);
   }
 
@@ -52,29 +61,85 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
       id: item.id,
       title: item.title ?? "",
       imageUrl: item.imageUrl,
+      uploadedImages: [],
       altText: item.altText ?? "",
       sortOrder: String(item.sortOrder),
       isPublished: item.isPublished,
     });
+    setUploadMessage(null);
+    setModalFeedback(null);
     setModalOpen(true);
+  }
+
+  async function handleFilesSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.currentTarget.files ?? []);
+    e.currentTarget.value = "";
+    if (!files.length) return;
+
+    const invalidFile = files
+      .map((file) => ({ file, error: validateMediaFileClient(file, "image") }))
+      .find((item) => item.error);
+    if (invalidFile?.error) {
+      setUploadMessage(`${invalidFile.file.name}: ${invalidFile.error}`);
+      return;
+    }
+
+    setUploadMessage(null);
+    setUploading(true);
+    let uploadedCount = 0;
+    try {
+      for (const file of files) {
+        const result = await uploadMediaFile({ file, folder: "gallery", kind: "image" });
+        setForm((current) => ({
+          ...current,
+          uploadedImages: [...current.uploadedImages, result.url],
+        }));
+        uploadedCount += 1;
+      }
+      setUploadMessage(`${uploadedCount} gambar siap disimpan.`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Gagal mengunggah gambar.";
+      setUploadMessage(
+        `${uploadedCount} gambar berhasil diunggah; ${files[uploadedCount]?.name ?? "unggahan berikutnya"} gagal: ${reason}`
+      );
+    } finally {
+      setUploading(false);
+    }
   }
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.imageUrl) {
+    if (uploading) {
+      showFeedback(false, "Tunggu hingga proses unggah selesai.");
+      return;
+    }
+    if (form.id && !form.imageUrl) {
       showFeedback(false, "Unggah gambar terlebih dahulu.");
       return;
     }
+    if (!form.id && form.uploadedImages.length === 0) {
+      showFeedback(false, "Pilih dan unggah setidaknya satu gambar.");
+      return;
+    }
     startTransition(async () => {
-      const res = await saveGalleryItemAction({
-        id: form.id,
-        title: form.title,
-        imageUrl: form.imageUrl!,
-        altText: form.altText,
-        sortOrder: form.sortOrder,
-        isPublished: form.isPublished,
-      });
+      const res = form.id
+        ? await saveGalleryItemAction({
+            id: form.id,
+            title: form.title,
+            imageUrl: form.imageUrl!,
+            altText: form.altText,
+            sortOrder: form.sortOrder,
+            isPublished: form.isPublished,
+          })
+        : await saveGalleryItemsAction({
+            images: form.uploadedImages,
+            title: form.title,
+            altText: form.altText,
+            sortOrder: form.sortOrder,
+            isPublished: form.isPublished,
+          });
       showFeedback(res.ok, res.message);
+      setModalFeedback(res.ok ? null : res.message);
       if (res.ok) {
         setModalOpen(false);
         router.refresh();
@@ -192,7 +257,9 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
           aria-modal="true"
           aria-labelledby="gallery-modal-title"
           className="fixed inset-0 z-50 bg-dark-surface/60 flex items-center justify-center p-4"
-          onClick={() => setModalOpen(false)}
+          onClick={() => {
+            if (!uploading && !pending) setModalOpen(false);
+          }}
         >
           <form
             onSubmit={handleSave}
@@ -206,6 +273,7 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
               <button
                 type="button"
                 aria-label="Tutup"
+                disabled={uploading || pending}
                 onClick={() => setModalOpen(false)}
                 className="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"
               >
@@ -213,13 +281,64 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
               </button>
             </div>
 
-            <ImageUploadField
-              id="gallery-photo-upload"
-              label="Foto galeri *"
-              folder="gallery"
-              value={form.imageUrl}
-              onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
-            />
+            {form.id ? (
+              <ImageUploadField
+                id="gallery-photo-upload"
+                label="Foto galeri *"
+                folder="gallery"
+                value={form.imageUrl}
+                onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+              />
+            ) : (
+              <div className="flex flex-col gap-2">
+                <span className="text-[12px] font-semibold text-light-on-surface">
+                  Foto galeri *
+                </span>
+                <label
+                  htmlFor="gallery-photo-upload"
+                  className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-[13px] font-semibold text-light-on-surface ${
+                    uploading ? "pointer-events-none opacity-60" : "hover:bg-light-surface-container"
+                  }`}
+                >
+                  <UploadIcon className="h-4 w-4" />
+                  <span>{uploading ? "Mengunggah..." : "Pilih beberapa gambar"}</span>
+                  <input
+                    id="gallery-photo-upload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    disabled={uploading}
+                    onChange={handleFilesSelected}
+                    className="sr-only"
+                  />
+                </label>
+                <span className="text-[12px] text-light-on-surface-variant">
+                  JPEG, PNG, WebP (maks. 4 MB per gambar)
+                </span>
+                {form.uploadedImages.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {form.uploadedImages.map((url, index) => (
+                      <img
+                        key={url}
+                        src={url}
+                        alt={`Pratinjau gambar galeri ${index + 1}`}
+                        className="aspect-square w-full rounded border border-light-outline-variant object-cover"
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                {uploadMessage ? (
+                  <p role="status" className="text-[12px] text-light-on-surface-variant">
+                    {uploadMessage}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {modalFeedback ? (
+              <p role="alert" className="text-[13px] text-light-error">
+                {modalFeedback}
+              </p>
+            ) : null}
 
             <div className="flex flex-col gap-1">
               <label htmlFor="gal-title" className="text-[12px] font-semibold">
@@ -283,6 +402,7 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
               <button
                 type="button"
+                disabled={uploading || pending}
                 onClick={() => setModalOpen(false)}
                 className="px-4 py-2 rounded border border-light-outline-variant text-[14px] font-semibold"
               >
@@ -290,10 +410,10 @@ export function GalleryManager({ items }: { items: GalleryItem[] }) {
               </button>
               <button
                 type="submit"
-                disabled={pending}
+                disabled={pending || uploading}
                 className="px-5 py-2 rounded bg-light-primary text-light-on-primary text-[14px] font-semibold disabled:opacity-60"
               >
-                {pending ? "Menyimpan..." : "Simpan foto"}
+                {uploading ? "Mengunggah..." : pending ? "Menyimpan..." : "Simpan foto"}
               </button>
             </div>
           </form>

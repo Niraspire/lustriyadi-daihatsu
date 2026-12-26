@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedAdmin } from "@/lib/auth-guard";
 import { getSql, isDatabaseConfigured } from "@/lib/db";
 import { getJakartaDateString } from "@/lib/validation";
 
@@ -38,6 +39,10 @@ function getThrottleCookie(request: Request): number {
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) {
     return NextResponse.json({ ok: false }, { status: 403 });
+  }
+
+  if (await getAuthenticatedAdmin()) {
+    return NextResponse.json({ ok: true, counted: false });
   }
 
   if (!isDatabaseConfigured()) {

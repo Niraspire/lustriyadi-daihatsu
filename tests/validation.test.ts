@@ -16,6 +16,7 @@ import {
   optionalMediaUrl,
   parseMonthKey,
   parseOptionalPriceIdr,
+  parseRating,
   parseVehicleGalleryUrls,
   parseVehicleVideos,
 } from "../lib/validation.ts";
@@ -92,6 +93,15 @@ test("Month key and Blob URL checks", () => {
   assert.equal(parseMonthKey("2026-13"), null);
   assert.equal(isBlobStorageUrl("https://abc.public.blob.vercel-storage.com/x.webp"), true);
   assert.equal(isBlobStorageUrl("https://evil.example/x.webp"), false);
+});
+
+test("Review ratings accept only integer values from one to five", () => {
+  assert.equal(parseRating(1), 1);
+  assert.equal(parseRating(5), 5);
+  assert.equal(parseRating(0), null);
+  assert.equal(parseRating(6), null);
+  assert.equal(parseRating(3.5), null);
+  assert.equal(parseRating("5"), null);
 });
 
 test("Local upload path and media URL validation", () => {

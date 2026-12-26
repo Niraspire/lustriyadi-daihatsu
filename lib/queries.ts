@@ -143,11 +143,35 @@ function mapGallery(row: Record<string, unknown>): GalleryItem {
   };
 }
 
+async function hasTestimonialModerationColumns(): Promise<boolean> {
+  try {
+    const sql = getSql();
+    const rows = await sql`
+      SELECT COUNT(DISTINCT column_name)::int AS total
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'testimonials'
+        AND column_name IN ('rating', 'moderation_status')
+    `;
+    return Number((rows[0] as { total: number } | undefined)?.total ?? 0) === 2;
+  } catch {
+    return false;
+  }
+}
+
 function mapTestimonial(row: Record<string, unknown>): TestimonialItem {
+  const moderationStatus =
+    row.moderation_status === "pending" || row.moderation_status === "rejected"
+      ? row.moderation_status
+      : row.moderation_status === "approved" || row.is_published
+        ? "approved"
+        : "pending";
   return {
     id: String(row.id),
     customerName: String(row.customer_name),
     content: String(row.content),
+    rating: row.rating == null ? null : Number(row.rating),
+    moderationStatus,
     isPublished: Boolean(row.is_published),
     sortOrder: Number(row.sort_order ?? 0),
     updatedAt: toIsoString(row.updated_at as DateValue),
@@ -232,6 +256,7 @@ export async function getPublicSiteData() {
     const today = getJakartaDateString();
     const monthStart = `${today.slice(0, 7)}-01`;
     const hasPinned = await hasVehiclesIsPinnedColumn();
+    const hasReviewModeration = await hasTestimonialModerationColumns();
 
     const [
       slideRows,
@@ -301,12 +326,19 @@ export async function getPublicSiteData() {
         WHERE is_published = TRUE
         ORDER BY sort_order ASC, created_at DESC
       `,
-      sql`
-        SELECT id, customer_name, content, is_published, sort_order, updated_at
-        FROM testimonials
-        WHERE is_published = TRUE
-        ORDER BY sort_order ASC, created_at DESC
-      `,
+      hasReviewModeration
+        ? sql`
+            SELECT id, customer_name, content, rating, moderation_status, is_published, sort_order, updated_at
+            FROM testimonials
+            WHERE is_published = TRUE AND moderation_status = 'approved'
+            ORDER BY sort_order ASC, created_at DESC
+          `
+        : sql`
+            SELECT id, customer_name, content, is_published, sort_order, updated_at
+            FROM testimonials
+            WHERE is_published = TRUE
+            ORDER BY sort_order ASC, created_at DESC
+          `,
       sql`
         SELECT
           COALESCE(
@@ -506,11 +538,20 @@ export async function getAdminGallery(): Promise<GalleryItem[]> {
 
 export async function getAdminTestimonials(): Promise<TestimonialItem[]> {
   const sql = getSql();
-  const rows = await sql`
-    SELECT id, customer_name, content, is_published, sort_order, updated_at
-    FROM testimonials
-    ORDER BY sort_order ASC, created_at DESC
-  `;
+  const hasModeration = await hasTestimonialModerationColumns();
+  const rows = hasModeration
+    ? await sql`
+        SELECT id, customer_name, content, rating, moderation_status, is_published, sort_order, updated_at
+        FROM testimonials
+        ORDER BY
+          CASE moderation_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+          created_at DESC
+      `
+    : await sql`
+        SELECT id, customer_name, content, is_published, sort_order, updated_at
+        FROM testimonials
+        ORDER BY sort_order ASC, created_at DESC
+      `;
   return rows.map((r) => mapTestimonial(r as Record<string, unknown>));
 }
 

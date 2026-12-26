@@ -5,11 +5,12 @@ import { ChevronDownIcon, SendIcon } from "@/components/icons";
 import { useLang } from "@/components/public/LanguageContext";
 import { STATIC_FAQS_EN, STATIC_FAQS_ID } from "@/lib/site-config";
 
-export function FaqAndSuggestion() {
+export function FaqAndReview() {
   const { lang, t } = useLang();
   const faqs = lang === "en" ? STATIC_FAQS_EN : STATIC_FAQS_ID;
   const [openId, setOpenId] = useState<string | null>(faqs[0]?.id ?? null);
   const [senderName, setSenderName] = useState("");
+  const [rating, setRating] = useState(0);
   const [message, setMessage] = useState("");
   const [website, setWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -23,10 +24,10 @@ export function FaqAndSuggestion() {
     setFeedback(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/suggestions", {
+      const res = await fetch("/api/testimonials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ senderName, message, website }),
+        body: JSON.stringify({ customerName: senderName, rating, content: message, website }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
@@ -36,6 +37,7 @@ export function FaqAndSuggestion() {
         });
       } else {
         setSenderName("");
+        setRating(0);
         setMessage("");
         setWebsite("");
         setFeedback({ type: "ok", text: t.saranSuccess });
@@ -183,6 +185,42 @@ export function FaqAndSuggestion() {
                 />
               </div>
 
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="text-[12px] font-semibold text-light-on-surface">
+                  {t.saranRating} *
+                </legend>
+                <div className="flex items-center gap-1" role="radiogroup" aria-label={t.saranRating}>
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <label
+                      key={value}
+                      className="cursor-pointer rounded p-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-light-primary"
+                    >
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name="rating"
+                        value={value}
+                        required
+                        checked={rating === value}
+                        onChange={() => setRating(value)}
+                        aria-label={`${value} dari 5 bintang`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`text-[28px] leading-none ${
+                          value <= rating ? "text-amber-500" : "text-light-outline"
+                        }`}
+                      >
+                        ★
+                      </span>
+                    </label>
+                  ))}
+                  <span className="ml-2 text-[13px] text-light-on-surface-variant">
+                    {rating ? `${rating}/5` : "—"}
+                  </span>
+                </div>
+              </fieldset>
+
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="saran-pesan"
@@ -192,7 +230,7 @@ export function FaqAndSuggestion() {
                 </label>
                 <textarea
                   id="saran-pesan"
-                  name="message"
+                  name="content"
                   rows={4}
                   required
                   minLength={5}

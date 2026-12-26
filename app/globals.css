@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@theme inline {
+@theme {
   --color-accent: #111111;
   --color-chart-blue: #38bdf8;
   --color-chart-blue-deep: #0ea5e9;
@@ -72,6 +72,43 @@ body {
   background-color: var(--color-light-surface);
   color: var(--color-light-on-surface);
   font-family: var(--font-hanken-grotesk), "Hanken Grotesk", sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-light-primary: #f4f4f5;
+  --color-light-on-primary: #09090b;
+  --color-light-primary-container: #e4e4e7;
+  --color-light-on-primary-container: #18181b;
+  --color-light-secondary: #d4d4d8;
+  --color-light-on-secondary: #18181b;
+  --color-light-secondary-container: #27272a;
+  --color-light-on-secondary-container: #fafafa;
+  --color-light-tertiary: #a1a1aa;
+  --color-light-on-tertiary: #09090b;
+  --color-light-error: #fca5a5;
+  --color-light-on-error: #450a0a;
+  --color-light-background: #09090b;
+  --color-light-on-background: #fafafa;
+  --color-light-surface: #09090b;
+  --color-light-surface-container-lowest: #18181b;
+  --color-light-surface-container-low: #18181b;
+  --color-light-surface-container: #27272a;
+  --color-light-surface-container-high: #3f3f46;
+  --color-light-on-surface: #fafafa;
+  --color-light-on-surface-variant: #d4d4d8;
+  --color-light-outline: #a1a1aa;
+  --color-light-outline-variant: #3f3f46;
+  --color-light-inverse-surface: #fafafa;
+  --color-light-inverse-on-surface: #18181b;
+}
+
+:root[data-theme="dark"] .bg-red-50 {
+  background-color: #450a0a;
+}
+
+:root[data-theme="dark"] .border-red-200 {
+  border-color: #7f1d1d;
 }
 
 ::selection {

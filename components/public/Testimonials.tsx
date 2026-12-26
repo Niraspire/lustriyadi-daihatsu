@@ -73,6 +73,15 @@ function TestimonialCard({
       className="flex h-full flex-col justify-between gap-6 rounded-2xl border border-white/10 bg-white/[0.04] p-6 md:p-7"
     >
       <div className="flex flex-col gap-4">
+        {item.rating ? (
+          <div
+            aria-label={`Rating ${item.rating} dari 5 bintang`}
+            className="text-[16px] tracking-[0.08em] text-amber-400"
+          >
+            {"★".repeat(item.rating)}
+            <span className="text-white/30">{"★".repeat(5 - item.rating)}</span>
+          </div>
+        ) : null}
         <QuoteIcon className="h-5 w-5 text-zinc-400" />
         <p className="text-[15px] leading-7 text-zinc-100">
           &ldquo;{item.content}&rdquo;

@@ -91,6 +91,9 @@ CREATE TABLE IF NOT EXISTS testimonials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_name VARCHAR(120) NOT NULL,
     content TEXT NOT NULL,
+    rating SMALLINT CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+    moderation_status VARCHAR(16) NOT NULL DEFAULT 'approved'
+        CHECK (moderation_status IN ('pending', 'approved', 'rejected')),
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

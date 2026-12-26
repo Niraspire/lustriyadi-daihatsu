@@ -166,7 +166,7 @@ export function HeroSlideshow({
                       onError={() =>
                         setFailedSlideIds((previous) => new Set(previous).add(slide.id))
                       }
-                      className="h-full w-full object-cover"
+                      className="h-[58svh] w-full object-cover object-[center_35%] md:h-full md:object-center"
                     />
                   </div>
                 );
@@ -186,7 +186,7 @@ export function HeroSlideshow({
                     setFailedSlideIds((previous) => new Set(previous).add(slide.id))
                   }
                   aria-hidden={!isActive}
-                  className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ease-out ${
+                  className={`absolute inset-x-0 top-0 h-[58svh] w-full object-cover object-[center_35%] transition-opacity duration-700 ease-out md:inset-0 md:h-full md:object-center ${
                     isActive ? "opacity-100" : "opacity-0"
                   }`}
                 />
@@ -219,7 +219,7 @@ export function HeroSlideshow({
 
           <h1
             id="hero-heading"
-            className="mt-5 font-display text-[clamp(2.35rem,6vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-white text-balance"
+            className="mt-5 font-display text-[clamp(2rem,8vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-white text-balance md:text-[clamp(2.35rem,6vw,4.5rem)]"
           >
             {lang === "en" ? t.heroFallbackTitle : heroTitle || t.heroFallbackTitle}
           </h1>
@@ -233,7 +233,7 @@ export function HeroSlideshow({
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <a
               href="#katalog"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 text-[14px] font-semibold text-zinc-950 transition-colors duration-200 hover:bg-zinc-200"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-3 text-[13px] font-semibold text-zinc-950 transition-colors duration-200 hover:bg-zinc-200 md:px-6 md:py-3.5 md:text-[14px]"
             >
               <span>{t.heroCtaCatalog}</span>
               <ArrowRightIcon className="h-4 w-4" />
@@ -244,7 +244,7 @@ export function HeroSlideshow({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-6 py-3.5 text-[14px] font-semibold text-white backdrop-blur-sm transition-colors duration-200 hover:bg-white/10"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-3 text-[13px] font-semibold text-white backdrop-blur-sm transition-colors duration-200 hover:bg-white/10 md:px-6 md:py-3.5 md:text-[14px]"
               >
                 <ChatIcon className="h-4 w-4" />
                 <span>{t.heroCtaWa}</span>
